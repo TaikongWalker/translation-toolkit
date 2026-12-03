@@ -266,6 +266,32 @@ python3 scripts/build.py --project projects/my-book --json
 
 产物在 `projects/<slug>/dist/<slug>.pdf`，同时复制一份到工作区根目录的 **`成品/<slug>/`**，便于直接查找。
 
+## 平台入口
+
+三个平台目录各提供四个包装，都会自动切到仓库根目录：
+
+| 平台 | 目录 | 检查环境 | 新建项目 | 构建 | 看板 |
+|---|---|---|---|---|---|
+| Windows | `windows\` | `setup-windows.ps1` | `new-project.cmd` | `build.cmd` | `start-dashboard.cmd` |
+| macOS | `macos/` | `setup-macos.sh` | `new-project.sh` | `build.sh` | `start-dashboard.sh` |
+| Linux | `linux/` | `setup-linux.sh` | `new-project.sh` | `build.sh` | `start-dashboard.sh` |
+
+```powershell
+.\windows\setup-windows.ps1
+.\windows\new-project.cmd -Name my-book -Title "书名"
+.\windows\build.cmd -Project projects\my-book
+.\windows\start-dashboard.cmd
+```
+
+```bash
+./macos/setup-macos.sh
+./macos/new-project.sh --name my-book --title "书名"
+./macos/build.sh --project projects/my-book
+./macos/start-dashboard.sh
+```
+
+Linux 把 `macos` 换成 `linux` 即可。各目录的 `README.md` 有详细说明。
+
 ## 本地看板（可选）
 
 完整版包含看板。Windows 可双击根目录的 `dashboard.exe`；三个平台都可以直接运行：
@@ -350,6 +376,9 @@ translation-toolkit/
 ├─ docs/                     工作流、翻译规范、质检、排版、看板需求、项目结构
 ├─ build.sh                   macOS 与 Linux 构建入口
 ├─ new-project.sh             macOS 与 Linux 新建项目入口
+├─ windows/                   Windows 检查 / 新建 / 构建 / 看板入口
+├─ macos/                     macOS 检查 / 新建 / 构建 / 看板入口
+├─ linux/                     Linux 检查 / 新建 / 构建 / 看板入口
 ├─ scripts/
 │  ├─ new-project.ps1         Windows 新建项目脚手架
 │  ├─ new_project.py          跨平台新建项目

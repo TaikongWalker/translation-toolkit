@@ -1,0 +1,4 @@
+# 平台脚本的行尾约定：.sh 必须在 macOS/Linux 上可直接执行
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

@@ -26,6 +26,14 @@ jobs:
       - name: Syntax check
         run: python -m compileall -q scripts
 
+      - name: Check shell wrappers
+        if: runner.os != 'Windows'
+        run: bash -n macos/*.sh linux/*.sh
+
+      - name: Check PowerShell wrapper
+        if: runner.os == 'Windows'
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File windows/setup-windows.ps1 -CheckOnly
+
       - name: Create project
         run: python scripts/new_project.py --name ci-smoke --title "CI Smoke"
 
@@ -51,4 +59,6 @@ jobs:
           names = zipfile.ZipFile(archives[0]).namelist()
           assert not any("/dashboard/" in n for n in names), "dashboard leaked into lite"
           assert not any(n.endswith(".exe") for n in names), "exe leaked into lite"
+          for required in ("windows/setup-windows.ps1", "macos/build.sh", "linux/build.sh"):
+              assert any(n.endswith("/" + required) for n in names), f"{required} missing"
           print(f"ok: {archives[0].name} ({len(names)} files)")
