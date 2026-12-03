@@ -244,6 +244,8 @@ python3 scripts/fetch_pricing.py
 
 `dashboard.exe` 仅适用于 Windows；macOS/Linux 用上面的 Python 命令。轻量版不包含 `dashboard/`、`launcher/`、`dashboard.exe`，但 `scripts/progress.py` 仍可用于进度与成本估算。
 
+看板会同时显示每个项目的**翻译编排预估**：剩余任务数、agent 数、并发轮次、总 agent 工时与墙钟时间；详情页按“剩余 / 全书”口径切换，逐单元表也会列出每章的任务数与预计工时。
+
 ## 翻译体量预估
 
 开译前先算清楚要切多少任务、开多少 agent、跑多久：

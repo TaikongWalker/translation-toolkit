@@ -84,6 +84,15 @@ def plan_project(project: Path, args: argparse.Namespace) -> dict:
         raise ValueError(f"项目目录不存在：{project}")
 
     units, basis = body_units(project)
+    if not units:
+        fulltext = project / "source" / "fulltext.md"
+        if fulltext.exists():
+            units = [{
+                "stem": "fulltext",
+                "file": "fulltext.md",
+                "words": word_count(read_text(fulltext)),
+            }]
+            basis = "fulltext"
     by_stem = progress_by_stem(load_progress(project))
     selected = []
     for unit in units:

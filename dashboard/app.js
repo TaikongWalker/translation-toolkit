@@ -33,6 +33,7 @@
   const fmtInt = (value) => (value === null || value === undefined ? "—" : nf.format(Math.round(value)));
   const fmtPct = (value) => (value === null || value === undefined ? "—" : `${(value * 100).toFixed(1)}%`);
   const fmtMoney = (value) => (value === null || value === undefined ? "—" : `$${value.toFixed(2)}`);
+  const fmtHours = (value) => (value === null || value === undefined ? "—" : `${Number(value).toFixed(1)} 小时`);
   const numOrNull = (value) => {
     const n = Number.parseFloat(value);
     return Number.isFinite(n) ? n : null;
@@ -284,6 +285,7 @@
               <th>首译进度</th>
               <th class="num hide-md">已译汉字</th>
               <th class="num">剩余词数</th>
+              <th class="num hide-md" title="剩余任务 / 全书任务">编排任务</th>
               <th class="num">PDF</th>
               <th class="hide-lg">更新</th>
             </tr>
@@ -356,7 +358,7 @@
     $("#row-count").textContent = `${projects.length} / ${state.data.projects.length}`;
 
     if (projects.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state">没有匹配的项目</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11"><div class="empty-state">没有匹配的项目</div></td></tr>`;
       return;
     }
 
@@ -373,6 +375,7 @@
         <td class="progress-cell">${progressLine(p.progress)}</td>
         <td class="num hide-md">${fmtInt(p.translated_cjk)}</td>
         <td class="num">${fmtInt(p.remaining_words)}</td>
+        <td class="num hide-md" title="剩余任务 / 全书任务">${fmtInt(p.estimate?.remaining?.totals?.chunks ?? 0)} / ${fmtInt(p.estimate?.full?.totals?.chunks ?? 0)}</td>
         <td class="num">${fmtInt(p.pdf_pages)}</td>
         <td class="hide-lg">${escapeHTML(p.last_updated || "—")}</td>
       </tr>`).join("");
@@ -391,6 +394,18 @@
     }
 
     const prices = state.prices;
+    const estRemaining = project.estimate?.remaining?.totals;
+    const estFull = project.estimate?.full?.totals;
+    const hasRemaining = (estRemaining?.words || 0) > 0;
+    const est = hasRemaining ? estRemaining : estFull;
+    const estAssumptions = hasRemaining
+      ? project.estimate?.remaining?.assumptions
+      : project.estimate?.full?.assumptions;
+    const estScope = hasRemaining ? "剩余部分" : "全书";
+    const estCompare = est?.wall_hours_by_concurrency || {};
+    const compareText = Object.entries(estCompare)
+      .map(([c, hours]) => `${c} 并发 ${fmtHours(hours)}`)
+      .join(" · ");
     const counts = Object.entries(project.unit_counts || {})
       .sort((a, b) => b[1] - a[1])
       .map(([status, count]) => `<span class="badge ${statusClass(status)}">${escapeHTML(status)} ${count}</span>`)
@@ -421,6 +436,24 @@
         <div class="summary-item"><div class="summary-label">剩余词数</div><div class="summary-value">${fmtInt(project.remaining_words)}</div></div>
         <div class="summary-item"><div class="summary-label">预计剩余汉字</div><div class="summary-value" id="remaining-cjk">—</div></div>
       </section>
+
+      ${est ? `
+      <section class="panel">
+        <div class="panel-head">
+          <h2>翻译编排预估</h2>
+          <span class="hint">${estScope} · ${fmtInt(estAssumptions?.words_per_agent)} 词/任务 · ${fmtInt(estAssumptions?.concurrency)} 并发</span>
+        </div>
+        <div class="estimate-grid">
+          <div class="summary-item"><div class="summary-label">任务数</div><div class="summary-value">${fmtInt(est.chunks)}</div></div>
+          <div class="summary-item"><div class="summary-label">agent 数</div><div class="summary-value">${fmtInt(est.agents)}</div></div>
+          <div class="summary-item"><div class="summary-label">并发轮次</div><div class="summary-value">${fmtInt(est.waves)}</div></div>
+          <div class="summary-item"><div class="summary-label">预计译文</div><div class="summary-value">${fmtInt(est.est_cjk)}</div></div>
+          <div class="summary-item"><div class="summary-label">总 agent 工时</div><div class="summary-value">${fmtHours(est.agent_hours)}</div></div>
+          <div class="summary-item"><div class="summary-label">预计墙钟（10 并发）</div><div class="summary-value">${fmtHours(est.wall_hours)}</div></div>
+        </div>
+        ${compareText ? `<div class="note">并发对照：${compareText}</div>` : ""}
+        <div class="note">按段落边界切分；agent 工时是总劳动量，墙钟是日历时间。估算只含首译生成与单任务开销，不含审校、事实核查和人工阅读。</div>
+      </section>` : ""}
 
       <section class="panel">
         <div class="panel-head">
@@ -485,7 +518,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>单元</th><th class="num">原文词数</th><th>状态</th><th class="num">已译汉字</th><th>进度</th></tr></thead>
+            <thead><tr><th>单元</th><th class="num">原文词数</th><th>状态</th><th class="num">已译汉字</th><th class="num">任务</th><th class="num">预计工时</th><th>进度</th></tr></thead>
             <tbody id="unit-rows"></tbody>
           </table>
         </div>
@@ -545,7 +578,7 @@
     }
 
     if (units.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state">暂无逐单元数据</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">暂无逐单元数据</div></td></tr>`;
       return;
     }
 
@@ -558,6 +591,8 @@
         <td class="num">${fmtInt(u.words)}</td>
         <td><span class="badge ${statusClass(u.status)}">${escapeHTML(u.status || "—")}</span></td>
         <td class="num">${fmtInt(u.zh_chars)}</td>
+        <td class="num">${u.estimate_chunks === null || u.estimate_chunks === undefined ? "—" : fmtInt(u.estimate_chunks)}</td>
+        <td class="num">${u.estimate_minutes === null || u.estimate_minutes === undefined ? "—" : `${Math.round(u.estimate_minutes)} 分`}</td>
         <td class="progress-cell">${progressLine(u.progress)}</td>
       </tr>`).join("");
   }

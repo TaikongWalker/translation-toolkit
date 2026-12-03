@@ -25,8 +25,26 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
 DASHBOARD_DIR = ROOT / "dashboard"
 SCHEMA_VERSION = 1
+
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+try:
+    import estimate as estimator  # type: ignore
+except ImportError:  # 旧版安装可能没有 estimate.py
+    estimator = None
+
+ESTIMATE_DEFAULTS = {
+    "budget": 6000,
+    "concurrency": 10,
+    "wpm": 400,
+    "overhead": 5,
+    "passes": 1,
+    "compare": "5,10,20",
+}
 
 CJK = re.compile(r"[\u4e00-\u9fff]")
 WORDS = re.compile(r"[A-Za-z][A-Za-z'’\-]*")
@@ -235,6 +253,50 @@ def project_stage(statuses: list[str], progress: float | None) -> str:
     return "未开始"
 
 
+def build_estimate(project: Path, cjk_per_word: float | None) -> dict | None:
+    """用 estimate.py 计算剩余与全书的切分、agent 数和工时。"""
+    if estimator is None:
+        return None
+
+    ratio = cjk_per_word or 1.5
+
+    def run(all_units: bool) -> dict:
+        args = argparse.Namespace(
+            budget=ESTIMATE_DEFAULTS["budget"],
+            concurrency=ESTIMATE_DEFAULTS["concurrency"],
+            wpm=ESTIMATE_DEFAULTS["wpm"],
+            overhead=ESTIMATE_DEFAULTS["overhead"],
+            passes=ESTIMATE_DEFAULTS["passes"],
+            char_ratio=ratio,
+            compare=ESTIMATE_DEFAULTS["compare"],
+            all=all_units,
+            unit=None,
+            max_units=0,
+        )
+        plan = estimator.plan_project(project, args)
+        totals = dict(plan["totals"])
+        totals["agent_hours"] = round(totals["agent_minutes"] / 60, 2)
+        totals["wall_hours"] = round(totals["wall_minutes"] / 60, 2)
+        totals["wall_hours_by_concurrency"] = {
+            key: round(value / 60, 2)
+            for key, value in totals.get("wall_minutes_by_concurrency", {}).items()
+        }
+        units = {
+            row["unit"]: {
+                "chunks": row["chunks"],
+                "est_minutes": row["est_minutes"],
+                "est_cjk": row["est_cjk"],
+            }
+            for row in plan["units"]
+        }
+        return {"assumptions": plan["assumptions"], "totals": totals, "units": units}
+
+    try:
+        return {"remaining": run(False), "full": run(True)}
+    except Exception:
+        return None
+
+
 def build_project(project: Path) -> dict:
     warnings = []
     project_json = project / "project.json"
@@ -352,6 +414,32 @@ def build_project(project: Path) -> dict:
         if translated_words else None
     )
 
+    estimate = build_estimate(project, cjk_per_word)
+    if estimate and remaining_words is not None and remaining_words <= 0:
+        # 全书已完成：剩余编排归零，详情页改用全书口径展示
+        totals = estimate["remaining"]["totals"]
+        for key in ("units", "words", "paragraphs", "chunks", "agents", "waves", "est_cjk"):
+            totals[key] = 0
+        totals["agent_minutes"] = 0.0
+        totals["wall_minutes"] = 0.0
+        totals["agent_hours"] = 0.0
+        totals["wall_hours"] = 0.0
+        totals["wall_minutes_by_concurrency"] = {
+            key: 0.0 for key in totals.get("wall_minutes_by_concurrency", {})
+        }
+        totals["wall_hours_by_concurrency"] = {
+            key: 0.0 for key in totals.get("wall_hours_by_concurrency", {})
+        }
+        estimate["remaining"]["units"] = {}
+    if estimate:
+        full_units = estimate["full"]["units"]
+        remaining_units = estimate["remaining"]["units"]
+        for unit in units:
+            info = remaining_units.get(unit["stem"]) or full_units.get(unit["stem"])
+            if info:
+                unit["estimate_chunks"] = info["chunks"]
+                unit["estimate_minutes"] = info["est_minutes"]
+
     pdf_count, pdf_found = pdf_pages(project)
     if not pdf_found:
         warnings.append("未找到 dist/*.pdf")
@@ -386,6 +474,7 @@ def build_project(project: Path) -> dict:
         "cjk_per_word": cjk_per_word,
         "progress": progress,
         "unit_counts": dict(Counter(statuses)),
+        "estimate": estimate,
         "units": [
             {
                 "id": u["stem"],
@@ -395,6 +484,8 @@ def build_project(project: Path) -> dict:
                 "zh_chars": u["zh_chars"],
                 "translated": u["translated"],
                 "progress": u["progress"],
+                "estimate_chunks": u.get("estimate_chunks"),
+                "estimate_minutes": u.get("estimate_minutes"),
             }
             for u in units
         ],
@@ -453,6 +544,15 @@ def build_workspace_data(workspace: Path) -> dict:
     page_values = [p["pdf_pages"] for p in projects if p["pdf_pages"] is not None]
     pages = sum(page_values) if page_values else None
 
+    estimate_tasks = 0
+    estimate_agents = 0
+    estimate_minutes = 0.0
+    for project in projects:
+        totals = ((project.get("estimate") or {}).get("remaining") or {}).get("totals") or {}
+        estimate_tasks += totals.get("chunks") or 0
+        estimate_agents += totals.get("agents") or 0
+        estimate_minutes += totals.get("agent_minutes") or 0
+
     config = load_json(workspace / "dashboard.config.json", {})
     defaults = {
         "price_in": None,
@@ -485,6 +585,15 @@ def build_workspace_data(workspace: Path) -> dict:
             "remaining_words": remaining_words,
             "pdf_pages": pages,
             "progress": (translated_words / total_words) if total_words else None,
+            "estimate": {
+                "tasks": estimate_tasks,
+                "agents": estimate_agents,
+                "agent_hours": round(estimate_minutes / 60, 2),
+                "concurrency": ESTIMATE_DEFAULTS["concurrency"],
+                "wall_hours": round(
+                    estimate_minutes / 60 / ESTIMATE_DEFAULTS["concurrency"], 2
+                ),
+            },
         },
         "defaults": defaults,
         "projects": projects,
