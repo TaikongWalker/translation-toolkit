@@ -1,5 +1,7 @@
 # 翻译工作区 · Translation Toolkit
 
+[![CI](https://github.com/TaikongWalker/translation-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/TaikongWalker/translation-toolkit/actions/workflows/ci.yml)
+
 面向书籍与长文的英译中工作流：Markdown 管理原文，LaTeX（XeLaTeX）排版成书，术语表与脚本保证一致性，质量检查可自动运行。
 
 > **内容边界**：本仓库只包含工具链、文档与空白项目模板，**不包含任何书籍原文、译文或电子书文件**。使用本工具翻译作品前，请自行确认你拥有该作品的翻译与分发授权。
