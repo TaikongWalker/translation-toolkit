@@ -39,7 +39,7 @@ python scripts/status.py --project projects/my-book --json
 | `export.py --project <p> --format all` | 导出 EPUB/DOCX/HTML/MD | `results[]` |
 | `extract.py --input <f> --out <p>/source --json` | 多格式原文抽取 | `format` `backend` `files` `units[]` `warnings[]` |
 | `extract.py --list-formats --json` | 后端可用性 | `engines` `formats[]` |
-| `build.ps1 -Project <p> -Json` | 构建 PDF | `ok` `pdf` `pages` `check{ok,error,warn,info}` |
+| `build.ps1 -Project <p> -Json` / `build.py --project <p> --json` | 构建 PDF | `ok` `pdf` `product` `pages` `check{ok,error,warn,info}` |
 
 退出码：`0` 成功/无阻断；`1` 有阻断项、参数错误或文件不可读。不要把警告当成功，也不要把提示当错误。
 
@@ -102,7 +102,7 @@ python scripts/qa.py --project . --mode structural --json
 
 ## 输出格式
 
-PDF 由 `build.ps1` / XeLaTeX 生成；其他格式由 Pandoc 从同一份 LaTeX 稿导出：
+PDF 由 `build.ps1`（Windows）或 `build.py`（跨平台）/ XeLaTeX 生成；其他格式由 Pandoc 从同一份 LaTeX 稿导出：
 
 ```powershell
 python scripts/export.py --project . --format all --json

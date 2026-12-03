@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Syntax check
+        run: python -m compileall -q scripts
+
+      - name: Create project
+        run: python scripts/new_project.py --name ci-smoke --title "CI Smoke"
+
+      - name: Prepare metadata
+        run: python scripts/prepare.py --project projects/ci-smoke --json
+
+      - name: Check structure
+        run: python scripts/check_structure.py
+
+      - name: Package lite release
+        run: python scripts/package_release.py --lite --out dist/releases
+
+      - name: Verify lite archive
+        shell: python
+        run: |
+          import zipfile
+          from pathlib import Path
+          archives = list(Path("dist/releases").glob("*-lite.zip"))
+          assert archives, "lite archive missing"
+          names = zipfile.ZipFile(archives[0]).namelist()
+          assert not any("/dashboard/" in n for n in names), "dashboard leaked into lite"
+          assert not any(n.endswith(".exe") for n in names), "exe leaked into lite"
+          print(f"ok: {archives[0].name} ({len(names)} files)")

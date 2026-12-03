@@ -43,7 +43,10 @@ def find_pandoc() -> str:
     if found:
         return found
     candidates = [
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Pandoc" / "pandoc.exe",
+        Path("/opt/homebrew/bin/pandoc"),
+        Path("/usr/local/bin/pandoc"),
+        Path("/usr/bin/pandoc"),
+        Path(os.environ.get("ProgramFiles", "")) / "Pandoc" / "pandoc.exe",
         Path(os.environ.get("LOCALAPPDATA", "")) / "Pandoc" / "pandoc.exe",
     ]
     for path in candidates:

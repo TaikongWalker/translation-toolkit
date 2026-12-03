@@ -19,11 +19,12 @@
 ## 下载版本
 
 - **完整版**：包含工作流、看板、启动器
-- **轻量版**：只包含工作流、脚本、模板和文档，不含 dashboard/、launcher/、dashboard.exe
+- **轻量版**：只包含工作流、脚本、模板和文档，不含 `dashboard/`、`launcher/`、`dashboard.exe`
+- **Windows 完整版**额外含 `dashboard.exe` 启动器；macOS/Linux 直接用 `python3 scripts/dashboard_server.py` 或 `./dashboard.sh`
 
-两个版本的项目结构和数据格式完全相同。轻量版仍可用 scripts/progress.py 查看进度和成本。
+两个版本的项目结构和数据格式完全相同。轻量版仍可用 `scripts/progress.py` 查看进度与成本。
 
-发布页会同时提供 	ranslation-toolkit-<version>-full.zip 与 -lite.zip。
+发布页会同时提供 `translation-toolkit-<version>-full.zip` 与 `-lite.zip`。
 
 ## 源文件格式
 
@@ -166,9 +167,17 @@ python scripts/style.py --apply plain-modern --project projects/my-book
 
 ## 快速开始
 
-环境：Windows + PowerShell 5.1+、TeX Live（XeLaTeX + latexmk）、Python 3.10+。核心脚本仅用标准库；PDF/HTML 可选安装 MarkItDown。
+环境：
+
+- Python 3.10+（核心脚本仅用标准库）
+- TeX Live / MacTeX / MiKTeX，需 `xelatex` + `latexmk`
+- 可选：Pandoc（EPUB/DOCX/HTML 导出）、MarkItDown（PDF/HTML 抽取）
+
+支持 Windows、macOS、Linux。Windows 可用 PowerShell 脚本，也可直接用 Python 入口；macOS/Linux 用 Python 入口或根目录的 `.sh` 包装。
 
 本工具**不内置翻译模型**：原文抽取、术语、检查与排版由工具负责，译稿由人或 agent 写入 `chapters/*.tex`。agent 可从 `AGENTS.md` 与 `.claude/skills/` 进入。
+
+### Windows
 
 ```powershell
 git clone https://github.com/TaikongWalker/translation-toolkit.git
@@ -183,31 +192,54 @@ cd projects\my-book
 ..\..\scripts\build.ps1 -Clean -Open
 ```
 
+### macOS / Linux
+
+```bash
+git clone https://github.com/TaikongWalker/translation-toolkit.git
+cd translation-toolkit
+
+./new-project.sh --name my-book --title "书名" --source ~/books/book.epub
+
+cd projects/my-book
+# 编辑 glossary/terms.csv、notes/context.md、notes/style.md，然后逐章翻译
+../../build.sh                   # 生成元数据/参考文献/索引 → 编译 → 质量检查
+../../build.sh --clean --open
+```
+
+也可以直接调用 Python，参数与 PowerShell 一致：
+
+```bash
+python3 scripts/new_project.py --name my-book --title "书名"
+python3 scripts/build.py --project projects/my-book --json
+```
+
+模板会自动选择本机可用的字体：Windows 用宋体/黑体，macOS 用 Songti SC，Linux 用 Noto CJK 或 TeX Live 自带的 Fandol。缺少中文字体时先安装 Noto Serif/Sans CJK SC。
+
 产物在 `projects/<slug>/dist/<slug>.pdf`，同时复制一份到工作区根目录的 **`成品/<slug>/`**，便于直接查找。
 
 ## 本地看板（可选）
 
-完整版包含看板。双击根目录的 `dashboard.exe`，或：
+完整版包含看板。Windows 可双击根目录的 `dashboard.exe`；三个平台都可以直接运行：
 
-```powershell
-python scripts\dashboard_server.py --workspace .
+```bash
+python3 scripts/dashboard_server.py --workspace .
 ```
 
 打开 `http://127.0.0.1:8787/`。静态导出：
 
-```powershell
-python scripts\dashboard_server.py --workspace . --export dashboard\data.json
+```bash
+python3 scripts/dashboard_server.py --workspace . --export dashboard/data.json
 ```
 
 模型价格：
 
-```powershell
-python scripts\fetch_pricing.py
+```bash
+python3 scripts/fetch_pricing.py
 ```
 
 从 models.dev 拉取文本模型价格，生成 `dashboard/pricing.json`（不入库）。看板可按模型/提供商搜索，选中后填入首译与复核单价。
 
-轻量版不包含 `dashboard/`、`launcher/`、`dashboard.exe`，但 `scripts/progress.py` 仍可用于进度与成本估算。
+`dashboard.exe` 仅适用于 Windows；macOS/Linux 用上面的 Python 命令。轻量版不包含 `dashboard/`、`launcher/`、`dashboard.exe`，但 `scripts/progress.py` 仍可用于进度与成本估算。
 
 ## 输出格式
 
@@ -222,7 +254,7 @@ python scripts/export.py --project . --format all
 python scripts/export.py --check            # 检查 Pandoc 是否可用
 ```
 
-- 安装 Pandoc：`winget install JohnMacFarlane.Pandoc`
+- 安装 Pandoc：`winget install JohnMacFarlane.Pandoc`（Windows）、`brew install pandoc`（macOS）、`sudo apt install pandoc`（Debian/Ubuntu）
 - 输出到 **`成品/<slug>/<slug>.<ext>`**（未使用 `projects/` 结构时退回 `dist/`）；图片在 EPUB/DOCX 中嵌入，HTML 使用 `--embed-resources`
 - TikZ 图会先用 XeLaTeX 编译为 PNG 再嵌入；需要 `xelatex` 与 PyMuPDF（`pip install pymupdf`）
 - 章节自动编号为“第一章 …”，脚注、译者注、图注、引文保留
@@ -241,9 +273,13 @@ translation-toolkit/
 ├─ .claude/skills/           阶段技能：立项、初译、审校、润色、终检、选文风、抽样、样本量、质检模式、导出
 ├─ styles/                   思维阁：译者文风档位
 ├─ docs/                     工作流、翻译规范、质检、排版、看板需求、项目结构
+├─ build.sh                   macOS/Linux 构建入口
+├─ new-project.sh             macOS/Linux 新建项目入口
 ├─ scripts/
-│  ├─ new-project.ps1        新建项目脚手架
-│  ├─ build.ps1              一键构建（-Json 输出单行 JSON）
+│  ├─ new-project.ps1         Windows 新建项目脚手架
+│  ├─ new_project.py          跨平台新建项目
+│  ├─ build.ps1               Windows 一键构建（-Json 输出单行 JSON）
+│  ├─ build.py                跨平台一键构建（--json 输出单行 JSON）
 │  ├─ status.py              项目总状态（agent 首选入口）
 │  ├─ style.py               思维阁档位管理
 │  ├─ chunk.py               长章无损分块

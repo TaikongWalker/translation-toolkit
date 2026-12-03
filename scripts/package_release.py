@@ -25,6 +25,7 @@ LITE_EXCLUDE = {
     "dashboard",
     "launcher",
     "dashboard.exe",
+    "dashboard.sh",
     "docs/05-前端需求.md",
 }
 
@@ -50,7 +51,11 @@ def build(version: str, out_dir: Path, lite: bool) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
         for path, rel in iter_files(lite):
-            zf.write(path, f"{name}/{rel}")
+            arcname = f"{name}/{rel}"
+            zf.write(path, arcname)
+            if rel.endswith(".sh"):
+                # 保留可执行位，解压后可直接 ./build.sh
+                zf.infolist()[-1].external_attr = 0o100755 << 16
     return archive
 
 

@@ -56,6 +56,7 @@ python ..\..\scripts\backmatter.py --project .
 ```
 
 - 构建成功看 `dist/<slug>.pdf`；PDF 被占用时会写时间戳副本。
+- macOS/Linux 用根目录的 `./build.sh`，或 `python3 scripts/build.py`；参数与 PowerShell 一致，详见 `docs/07-跨平台.md`。
 - 质量检查退出码：0 无错误，1 有阻断性错误（A2/A4/A5/A6/A11/A12）。
 
 ## 质量门（简化版）
@@ -74,4 +75,4 @@ python ..\..\scripts\backmatter.py --project .
 - PowerShell 5.1 读取无 BOM 的 UTF-8 脚本会按 GBK 解码，导致中文注释破坏语法。**修改 `scripts/*.ps1` 后必须保存为 UTF-8 with BOM**。
 - Python 脚本以标准库为主；PDF/HTML 抽取可选 MarkItDown、PyMuPDF，需用非隔离模式（不要加 `-I`）。
 - 编译必须 XeLaTeX；不要用 pdfLaTeX。
-- 系统 Noto SC 是可变字体，xdvipdfmx 无法嵌入；正文用 SimSun/SimHei。
+- 系统 Noto SC 是可变字体，xdvipdfmx 无法嵌入；Windows 正文用 SimSun/SimHei，macOS/Linux 模板会自动回退到 Songti SC / Noto CJK / Fandol。

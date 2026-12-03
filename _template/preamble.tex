@@ -37,26 +37,147 @@
 }
 
 % ---------- 字体 ----------
-% 西文：Palatino（正文），Consolas（等宽）
-\setmainfont{Palatino Linotype}[
-  BoldFont={Palatino Linotype Bold},
-  ItalicFont={Palatino Linotype Italic},
-  BoldItalicFont={Palatino Linotype Bold Italic}
-]
-\setsansfont{Segoe UI}
-\setmonofont{Consolas}[Scale=MatchLowercase]
+% 跨平台自动选择：优先系统字体，缺失时回退到 TeX Live 自带字体。
+% Windows：Palatino Linotype / SimSun / SimHei
+% macOS：Palatino / Songti SC / Heiti SC
+% Linux：TeX Gyre Pagella / Noto Serif CJK SC / FandolSong
 
-% 中文：Noto Serif SC（正文）、Noto Sans SC（标题/无衬线）、楷体、仿宋
-% 注：系统安装的 Noto SC 为可变字体（VF），xdvipdfmx 无法嵌入，
-% 故正文用宋体、标题用黑体；两者均为 Windows 自带、可稳定嵌入。
-% 如安装了静态版思源宋体/黑体，可改为 Source Han Serif SC / Source Han Sans SC。
-\setCJKmainfont{SimSun}[AutoFakeBold=1.5]
-\setCJKsansfont{SimHei}
-\setCJKmonofont{FangSong}
-\setCJKfamilyfont{zhsong}{SimSun}[AutoFakeBold=1.5]
-\setCJKfamilyfont{zhhei}{SimHei}
-\setCJKfamilyfont{zhkai}{KaiTi}
-\setCJKfamilyfont{zhfs}{FangSong}
+\IfFontExistsTF{Palatino Linotype}{
+  \setmainfont{Palatino Linotype}[
+    BoldFont={Palatino Linotype Bold},
+    ItalicFont={Palatino Linotype Italic},
+    BoldItalicFont={Palatino Linotype Bold Italic}
+  ]
+}{
+  \IfFontExistsTF{Palatino}{
+    \setmainfont{Palatino}
+  }{
+    \setmainfont{TeX Gyre Pagella}
+  }
+}
+
+\IfFontExistsTF{Segoe UI}{
+  \setsansfont{Segoe UI}
+}{
+  \IfFontExistsTF{Helvetica Neue}{
+    \setsansfont{Helvetica Neue}
+  }{
+    \IfFontExistsTF{Helvetica}{
+      \setsansfont{Helvetica}
+    }{
+      \setsansfont{TeX Gyre Heros}
+    }
+  }
+}
+
+\IfFontExistsTF{Consolas}{
+  \setmonofont{Consolas}[Scale=MatchLowercase]
+}{
+  \IfFontExistsTF{Menlo}{
+    \setmonofont{Menlo}[Scale=MatchLowercase]
+  }{
+    \IfFontExistsTF{DejaVu Sans Mono}{
+      \setmonofont{DejaVu Sans Mono}[Scale=MatchLowercase]
+    }{
+      \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]
+    }
+  }
+}
+
+% 中文正文
+\IfFontExistsTF{SimSun}{
+  \setCJKmainfont{SimSun}[AutoFakeBold=1.5]
+}{
+  \IfFontExistsTF{Songti SC}{
+    \setCJKmainfont{Songti SC}[AutoFakeBold=1.5]
+  }{
+    \IfFontExistsTF{Noto Serif CJK SC}{
+      \setCJKmainfont{Noto Serif CJK SC}[AutoFakeBold=1.5]
+    }{
+      \IfFontExistsTF{Source Han Serif SC}{
+        \setCJKmainfont{Source Han Serif SC}[AutoFakeBold=1.5]
+      }{
+        \setCJKmainfont{FandolSong}[AutoFakeBold=1.5]
+      }
+    }
+  }
+}
+
+% 中文无衬线（标题）
+\IfFontExistsTF{SimHei}{
+  \setCJKsansfont{SimHei}
+}{
+  \IfFontExistsTF{Heiti SC}{
+    \setCJKsansfont{Heiti SC}
+  }{
+    \IfFontExistsTF{Noto Sans CJK SC}{
+      \setCJKsansfont{Noto Sans CJK SC}
+    }{
+      \IfFontExistsTF{Source Han Sans SC}{
+        \setCJKsansfont{Source Han Sans SC}
+      }{
+        \setCJKsansfont{FandolHei}
+      }
+    }
+  }
+}
+
+% 中文等宽
+\IfFontExistsTF{FangSong}{
+  \setCJKmonofont{FangSong}
+}{
+  \IfFontExistsTF{STFangsong}{
+    \setCJKmonofont{STFangsong}
+  }{
+    \setCJKmonofont{FandolFang}
+  }
+}
+
+% 中文家族
+\IfFontExistsTF{SimSun}{
+  \setCJKfamilyfont{zhsong}{SimSun}[AutoFakeBold=1.5]
+}{
+  \IfFontExistsTF{Songti SC}{
+    \setCJKfamilyfont{zhsong}{Songti SC}[AutoFakeBold=1.5]
+  }{
+    \IfFontExistsTF{Noto Serif CJK SC}{
+      \setCJKfamilyfont{zhsong}{Noto Serif CJK SC}[AutoFakeBold=1.5]
+    }{
+      \setCJKfamilyfont{zhsong}{FandolSong}[AutoFakeBold=1.5]
+    }
+  }
+}
+\IfFontExistsTF{SimHei}{
+  \setCJKfamilyfont{zhhei}{SimHei}
+}{
+  \IfFontExistsTF{Heiti SC}{
+    \setCJKfamilyfont{zhhei}{Heiti SC}
+  }{
+    \IfFontExistsTF{Noto Sans CJK SC}{
+      \setCJKfamilyfont{zhhei}{Noto Sans CJK SC}
+    }{
+      \setCJKfamilyfont{zhhei}{FandolHei}
+    }
+  }
+}
+\IfFontExistsTF{KaiTi}{
+  \setCJKfamilyfont{zhkai}{KaiTi}
+}{
+  \IfFontExistsTF{Kaiti SC}{
+    \setCJKfamilyfont{zhkai}{Kaiti SC}
+  }{
+    \setCJKfamilyfont{zhkai}{FandolKai}
+  }
+}
+\IfFontExistsTF{FangSong}{
+  \setCJKfamilyfont{zhfs}{FangSong}
+}{
+  \IfFontExistsTF{STFangsong}{
+    \setCJKfamilyfont{zhfs}{STFangsong}
+  }{
+    \setCJKfamilyfont{zhfs}{FandolFang}
+  }
+}
 \providecommand{\songti}{}
 \providecommand{\heiti}{}
 \providecommand{\kaishu}{}
