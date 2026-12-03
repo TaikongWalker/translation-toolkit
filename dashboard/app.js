@@ -403,6 +403,8 @@
       : project.estimate?.full?.assumptions;
     const estScope = hasRemaining ? "剩余部分" : "全书";
     const estCompare = est?.wall_hours_by_concurrency || {};
+    const review = project.review;
+    const reviewTotals = review?.totals;
     const compareText = Object.entries(estCompare)
       .map(([c, hours]) => `${c} 并发 ${fmtHours(hours)}`)
       .join(" · ");
@@ -453,6 +455,33 @@
         </div>
         ${compareText ? `<div class="note">并发对照：${compareText}</div>` : ""}
         <div class="note">按段落边界切分；agent 工时是总劳动量，墙钟是日历时间。估算只含首译生成与单任务开销，不含审校、事实核查和人工阅读。</div>
+      </section>` : ""}
+
+      ${reviewTotals?.units ? `
+      <section class="panel">
+        <div class="panel-head">
+          <h2>审校问题</h2>
+          <span class="hint">${fmtInt(reviewTotals.units)} 个单元 · ${fmtInt(reviewTotals.rows)} 条</span>
+        </div>
+        <div class="estimate-grid">
+          <div class="summary-item"><div class="summary-label">审校单元</div><div class="summary-value">${fmtInt(reviewTotals.units)}</div></div>
+          <div class="summary-item"><div class="summary-label">阻断</div><div class="summary-value">${fmtInt(reviewTotals.blocking)}</div></div>
+          <div class="summary-item"><div class="summary-label">重要</div><div class="summary-value">${fmtInt(reviewTotals.major)}</div></div>
+          <div class="summary-item"><div class="summary-label">次要</div><div class="summary-value">${fmtInt(reviewTotals.minor)}</div></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>单元</th><th class="num">阻断</th><th class="num">重要</th><th class="num">次要</th><th class="num">合计</th></tr></thead>
+            <tbody>${review.units.map((u) => `<tr>
+              <td><strong>${escapeHTML(u.unit)}</strong></td>
+              <td class="num">${fmtInt(u.blocking)}</td>
+              <td class="num">${fmtInt(u.major)}</td>
+              <td class="num">${fmtInt(u.minor)}</td>
+              <td class="num">${fmtInt(u.rows)}</td>
+            </tr>`).join("")}</tbody>
+          </table>
+        </div>
+        <div class="note">来源：notes/reviews/*.md。用 scripts/review.py 汇总或推进状态。</div>
       </section>` : ""}
 
       <section class="panel">

@@ -37,6 +37,11 @@ try:
 except ImportError:  # 旧版安装可能没有 estimate.py
     estimator = None
 
+try:
+    import review as review_mod  # type: ignore
+except ImportError:
+    review_mod = None
+
 ESTIMATE_DEFAULTS = {
     "budget": 6000,
     "concurrency": 10,
@@ -414,6 +419,13 @@ def build_project(project: Path) -> dict:
         if translated_words else None
     )
 
+    review_data = None
+    if review_mod is not None:
+        try:
+            review_data = review_mod.scan_project(project)
+        except Exception:
+            review_data = None
+
     estimate = build_estimate(project, cjk_per_word)
     if estimate and remaining_words is not None and remaining_words <= 0:
         # 全书已完成：剩余编排归零，详情页改用全书口径展示
@@ -475,6 +487,7 @@ def build_project(project: Path) -> dict:
         "progress": progress,
         "unit_counts": dict(Counter(statuses)),
         "estimate": estimate,
+        "review": review_data,
         "units": [
             {
                 "id": u["stem"],

@@ -1,6 +1,6 @@
 {
   "name": "translation-toolkit",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "Agent-facing contract for the translation toolkit. Human docs live in docs/; this file is the machine-readable index.",
   "entrypoints": {
     "status": {
@@ -36,12 +36,19 @@
       "options": {
         "--max-chars": "target chunk size (default 6000)",
         "--min-chars": "merge shorter chunks (default 800)",
-        "--include-text": "include chunk text in JSON (large)"
+        "--include-text": "include chunk text in JSON (large)",
+        "--status": "check a chunk output dir for missing/empty chunks",
+        "--merge-dir": "merge chunk translations by plan.json order",
+        "--output": "merged output file (with --merge-dir)"
       },
       "writes": [
         "<out>/*.md",
         "<out>/plan.json"
-      ]
+      ],
+      "outputs": {
+        "status": "ok, total, present, missing, empty",
+        "merge": "ok, output, chunks, chars"
+      }
     },
     "audit": {
       "command": "python scripts/audit.py <inventory|plan|record|stats|report> --project <project>",
@@ -191,6 +198,23 @@
         "notes/progress.csv"
       ],
       "schema": "agent/schemas/estimate.schema.json"
+    },
+    "review": {
+      "command": "python scripts/review.py status --project <project> --json",
+      "purpose": "Aggregate bilingual review reports from notes/reviews/*.md and optionally advance progress.csv to 审校.",
+      "options": {
+        "status": "summarize reports (read-only)",
+        "apply --unit <u>": "advance a unit with no blocking issues to 审校",
+        "--force": "advance even with blocking issues"
+      },
+      "reads": [
+        "notes/reviews/*.md",
+        "notes/progress.csv"
+      ],
+      "outputs": {
+        "status": "totals{units,rows,blocking,major,minor}, units[]",
+        "apply": "unit, status, report"
+      }
     }
   },
   "exit_codes": {

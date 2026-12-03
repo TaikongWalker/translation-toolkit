@@ -120,6 +120,74 @@ def add_context(chunks: list[dict], text: str, size: int) -> None:
             chunk["context_after"] = text[chunk["end"]:chunk["end"] + size].strip()
 
 
+def read_plan(directory: Path) -> dict:
+    plan_path = directory / "plan.json"
+    if not plan_path.exists():
+        raise FileNotFoundError(f"找不到 {plan_path}")
+    return json.loads(read_text(plan_path))
+
+
+def chunk_status(directory: Path) -> dict:
+    """检查逐块译文目录的完成情况。"""
+    plan = read_plan(directory)
+    present: list[str] = []
+    missing: list[str] = []
+    empty: list[str] = []
+    for chunk in plan.get("chunks", []):
+        name = chunk.get("file") or f"{chunk['id']}.md"
+        target = directory / name
+        if not target.exists():
+            missing.append(chunk["id"])
+        elif not target.read_text(encoding="utf-8", errors="replace").strip():
+            empty.append(chunk["id"])
+        else:
+            present.append(chunk["id"])
+    total = len(plan.get("chunks", []))
+    return {
+        "ok": not missing and not empty,
+        "plan_file": str(directory / "plan.json"),
+        "total": total,
+        "present": present,
+        "present_count": len(present),
+        "missing": missing,
+        "empty": empty,
+        "source_sha256": plan.get("source_sha256", ""),
+    }
+
+
+def merge_chunks(directory: Path, output: Path) -> dict:
+    """按 plan.json 顺序合并逐块译文。"""
+    plan = read_plan(directory)
+    parts: list[str] = []
+    missing: list[str] = []
+    for chunk in plan.get("chunks", []):
+        name = chunk.get("file") or f"{chunk['id']}.md"
+        target = directory / name
+        if not target.exists():
+            missing.append(chunk["id"])
+            continue
+        body = target.read_text(encoding="utf-8", errors="replace").strip()
+        if not body:
+            missing.append(chunk["id"])
+            continue
+        parts.append(body)
+    if missing:
+        return {
+            "ok": False,
+            "error": "缺少或为空的块：" + ", ".join(missing),
+            "missing": missing,
+        }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    merged = "\n\n".join(parts) + "\n"
+    output.write_text(merged, encoding="utf-8")
+    return {
+        "ok": True,
+        "output": str(output),
+        "chunks": len(parts),
+        "chars": len(merged),
+    }
+
+
 def resolve_input(args) -> Path:
     if args.input:
         return Path(args.input).resolve()
@@ -147,7 +215,58 @@ def main() -> int:
                         help="输出机器可读 JSON（stdout 只有 JSON）")
     parser.add_argument("--include-text", action="store_true",
                         help="JSON 中附带每块原文（体积较大）")
+    parser.add_argument("--status", metavar="DIR",
+                        help="检查逐块译文目录的完成情况")
+    parser.add_argument("--merge-dir", metavar="DIR",
+                        help="按 plan.json 顺序合并逐块译文")
+    parser.add_argument("--output", metavar="FILE",
+                        help="合并输出文件，配合 --merge-dir")
     args = parser.parse_args()
+
+    if args.status:
+        try:
+            result = chunk_status(Path(args.status).resolve())
+        except (OSError, json.JSONDecodeError) as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": str(exc)},
+                                 ensure_ascii=False, indent=2))
+            else:
+                print(f"[错误] {exc}")
+            return 1
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(f"[status] {result['present_count']}/{result['total']} 块完成")
+            if result["missing"]:
+                print("  缺失：" + ", ".join(result["missing"]))
+            if result["empty"]:
+                print("  空块：" + ", ".join(result["empty"]))
+            if result["ok"]:
+                print("  可以合并。")
+        return 0 if result["ok"] else 1
+
+    if args.merge_dir:
+        if not args.output:
+            print("[错误] --merge-dir 需要配合 --output")
+            return 1
+        try:
+            result = merge_chunks(Path(args.merge_dir).resolve(),
+                                  Path(args.output).resolve())
+        except (OSError, json.JSONDecodeError) as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": str(exc)},
+                                 ensure_ascii=False, indent=2))
+            else:
+                print(f"[错误] {exc}")
+            return 1
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        elif result["ok"]:
+            print(f"[merge] {result['chunks']} 块 → {result['output']}，"
+                  f"{result['chars']:,} 字符")
+        else:
+            print(f"[错误] {result['error']}")
+        return 0 if result["ok"] else 1
 
     try:
         path = resolve_input(args)
@@ -175,6 +294,9 @@ def main() -> int:
 
     chunks, warnings = build_chunks(text, args.max_chars, args.min_chars)
     add_context(chunks, text, args.context_chars)
+    for chunk in chunks:
+        body = text[chunk["start"]:chunk["end"]]
+        chunk["sha256"] = hashlib.sha256(body.encode("utf-8")).hexdigest()
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     plan = {
         "ok": True,

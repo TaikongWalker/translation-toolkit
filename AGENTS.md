@@ -33,6 +33,10 @@ python scripts/status.py --project projects/my-book --json
 | `term_candidates.py --project <p> --json` | 提取术语候选 | `candidate_count` `candidates[]` |
 | `style.py --list\|--show\|--apply --json` | 思维阁文风档位 | `profiles[]` / `profile` / `style_id` |
 | `chunk.py --project <p> --unit <u> --out <d> --json` | 把长章切成无损块 | `chunks[]` `source_sha256` `lossless` |
+| `chunk.py --status <d> --json` | 检查逐块译文完成情况 | `ok` `total` `present` `missing` `empty` |
+| `chunk.py --merge-dir <d> --output <f> --json` | 按 plan.json 合并逐块译文 | `ok` `output` `chunks` `chars` |
+| `review.py status --project <p> --json` | 汇总 notes/reviews/*.md | `totals{units,rows,blocking,major,minor}` `units[]` |
+| `review.py apply --project <p> --unit <u> --json` | 无阻断时推进到“审校” | `unit` `status` `report{blocking,major,minor}` |
 | `audit.py inventory\|plan\|record\|stats\|report` | 随机抽样复核 | `tasks[]` `coverage` `error_rate_ci95` `stop_recommended` |
 | `sample_size.py --project <p> --json` | 计算所需样本量与轮次 | `required_samples` `additional_samples` `per_round` |
 | `qa.py --project <p> --mode full\|sample\|structural` | 统一质检入口 | `structural` `semantic` `estimate` |

@@ -46,6 +46,12 @@ jobs:
       - name: Estimate volume
         run: python scripts/estimate.py --project projects/ci-smoke --json
 
+      - name: Chunk status and merge
+        run: |
+          python scripts/chunk.py --input README.md --out dist/chunks-test --max-chars 2000
+          python scripts/chunk.py --status dist/chunks-test --json
+          python scripts/chunk.py --merge-dir dist/chunks-test --output dist/chunks-test/merged.md --json
+
       - name: Package lite release
         run: python scripts/package_release.py --lite --out dist/releases
 

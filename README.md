@@ -191,6 +191,21 @@ Linux 把 `macos` 换成 `linux` 即可。各目录的 `README.md` 有详细说�
 
 详见 [`docs/01-工作流.md`](docs/01-工作流.md)、[`docs/02-翻译规范.md`](docs/02-翻译规范.md)、[`docs/03-质检清单.md`](docs/03-质检清单.md)、[`docs/04-排版规范.md`](docs/04-排版规范.md)、[`docs/08-体量估算.md`](docs/08-体量估算.md)。
 
+### 审校报告汇总
+
+审校报告放在 `notes/reviews/<unit>.md`，用一张表记录问题。`review.py` 会读取“严重度”列并统计阻断/重要/次要：
+
+```bash
+python scripts/review.py status --project .
+python scripts/review.py apply --project . --unit ch00
+```
+
+- `status` 只读，汇总每个单元的问题数
+- `apply` 在无阻断问题时把 `progress.csv` 推进到“审校”
+- 仍有阻断时默认拒绝推进，确需强制用 `--force`
+
+报告格式与命令行输出见 `scripts/review.py` 顶部说明。
+
 ## 可选工具
 
 以下两个组件不参与核心翻译流程，可按需启用。
@@ -318,9 +333,12 @@ python scripts/check.py --project . --unit ch03 --json `
   --max-issues 20 --offset 0 --compact                         # 分页取问题
 python scripts/global_check.py --project . --json --summary    # 只看结构汇总
 python scripts/chunk.py --project . --unit ch03 --out chunks/ch03 --json
+python scripts/chunk.py --status chunks/ch03 --json
+python scripts/chunk.py --merge-dir chunks/ch03 --output chapters/ch03.md
 ```
 
 - `chunk.py` 只在段落边界切分，不拆句子与脚注；`lossless=true` 表示按 `plan.json` 拼回与原文逐字一致。
+- `--status` 检查缺块和空块；`--merge-dir` 按 `plan.json` 顺序合并，缺块会直接报错。
 - 降载只减少输出或单次输入，不摘要、不删减原文。
 
 ### 随机抽样复核
