@@ -23,7 +23,7 @@
 
 - **完整版**：包含工作流、看板、启动器
 - **轻量版**：只包含工作流、脚本、模板和文档，不含 `dashboard/`、`launcher/`、`dashboard.exe`
-- **Windows 完整版**额外含 `dashboard.exe` 启动器；macOS/Linux 直接用 `python3 scripts/dashboard_server.py` 或 `./dashboard.sh`
+- **Windows 完整版**额外含 `dashboard.exe` 启动器；macOS 与 Linux 共用同一份源码包，直接运行 `python3 scripts/dashboard_server.py` 或 `./dashboard.sh`，不需要单独的平台包
 
 两个版本的项目结构和数据格式完全相同。轻量版仍可用 `scripts/progress.py` 查看进度与成本。
 
@@ -176,7 +176,7 @@ python scripts/style.py --apply plain-modern --project projects/my-book
 - TeX Live / MacTeX / MiKTeX，需 `xelatex` + `latexmk`
 - 可选：Pandoc（EPUB/DOCX/HTML 导出）、MarkItDown（PDF/HTML 抽取）
 
-支持 Windows、macOS、Linux。Windows 可用 PowerShell 脚本，也可直接用 Python 入口；macOS/Linux 用 Python 入口或根目录的 `.sh` 包装。
+支持 Windows、macOS、Linux。Windows 可用 PowerShell 脚本，也可直接用 Python 入口；macOS 和 Linux 都用 Python 入口或根目录的 `.sh` 包装，但系统依赖、字体和安装方式分别说明。
 
 本工具**不内置翻译模型**：原文抽取、术语、检查与排版由工具负责，译稿由人或 agent 写入 `chapters/*.tex`。agent 可从 `AGENTS.md` 与 `.claude/skills/` 进入。
 
@@ -195,7 +195,51 @@ cd projects\my-book
 ..\..\scripts\build.ps1 -Clean -Open
 ```
 
-### macOS / Linux
+### macOS
+
+环境：macOS 12+、Xcode Command Line Tools、Python 3.10+、MacTeX。
+
+```bash
+xcode-select --install
+brew install python pandoc
+brew install --cask mactex        # 或从 tug.org/mactex 下载安装
+
+git clone https://github.com/TaikongWalker/translation-toolkit.git
+cd translation-toolkit
+
+./new-project.sh --name my-book --title "书名" --source ~/books/book.epub
+
+cd projects/my-book
+# 编辑 glossary/terms.csv、notes/context.md、notes/style.md，然后逐章翻译
+../../build.sh                   # 生成元数据/参考文献/索引 → 编译 → 质量检查
+../../build.sh --clean --open
+```
+
+macOS 自带 Songti SC、Palatino，模板会自动使用，不需要额外安装中文字体。
+
+### Linux
+
+环境：Python 3.10+、TeX Live（含 ctex 与中文字体）、latexmk；可选 Pandoc。
+
+Debian / Ubuntu：
+
+```bash
+sudo apt install python3 texlive-xetex texlive-lang-chinese latexmk pandoc fonts-noto-cjk
+```
+
+Fedora：
+
+```bash
+sudo dnf install python3 texlive-xetex texlive-lang-chinese latexmk pandoc google-noto-sans-cjk-fonts google-noto-serif-cjk-fonts
+```
+
+Arch：
+
+```bash
+sudo pacman -S python texlive-xetex texlive-langchinese latexmk pandoc noto-fonts-cjk
+```
+
+然后：
 
 ```bash
 git clone https://github.com/TaikongWalker/translation-toolkit.git
@@ -209,6 +253,8 @@ cd projects/my-book
 ../../build.sh --clean --open
 ```
 
+Linux 优先使用 Noto Serif/Sans CJK SC；未安装时回退到 TeX Live 自带的 Fandol。
+
 也可以直接调用 Python，参数与 PowerShell 一致：
 
 ```bash
@@ -216,7 +262,7 @@ python3 scripts/new_project.py --name my-book --title "书名"
 python3 scripts/build.py --project projects/my-book --json
 ```
 
-模板会自动选择本机可用的字体：Windows 用宋体/黑体，macOS 用 Songti SC，Linux 用 Noto CJK 或 TeX Live 自带的 Fandol。缺少中文字体时先安装 Noto Serif/Sans CJK SC。
+模板会自动选择本机可用的字体：Windows 用宋体/黑体，macOS 用 Songti SC，Linux 用 Noto CJK 或 Fandol。缺少中文字体时先安装 Noto Serif/Sans CJK SC。
 
 产物在 `projects/<slug>/dist/<slug>.pdf`，同时复制一份到工作区根目录的 **`成品/<slug>/`**，便于直接查找。
 
@@ -242,7 +288,7 @@ python3 scripts/fetch_pricing.py
 
 从 models.dev 拉取文本模型价格，生成 `dashboard/pricing.json`（不入库）。看板可按模型/提供商搜索，选中后填入首译与复核单价。
 
-`dashboard.exe` 仅适用于 Windows；macOS/Linux 用上面的 Python 命令。轻量版不包含 `dashboard/`、`launcher/`、`dashboard.exe`，但 `scripts/progress.py` 仍可用于进度与成本估算。
+`dashboard.exe` 仅适用于 Windows；macOS 与 Linux 用上面的 Python 命令。轻量版不包含 `dashboard/`、`launcher/`、`dashboard.exe`，但 `scripts/progress.py` 仍可用于进度与成本估算。
 
 看板会同时显示每个项目的**翻译编排预估**：剩余任务数、agent 数、并发轮次、总 agent 工时与墙钟时间；详情页按“剩余 / 全书”口径切换，逐单元表也会列出每章的任务数与预计工时。
 
@@ -302,8 +348,8 @@ translation-toolkit/
 ├─ .claude/skills/           阶段技能：立项、初译、审校、润色、终检、选文风、抽样、样本量、质检模式、导出
 ├─ styles/                   思维阁：译者文风档位
 ├─ docs/                     工作流、翻译规范、质检、排版、看板需求、项目结构
-├─ build.sh                   macOS/Linux 构建入口
-├─ new-project.sh             macOS/Linux 新建项目入口
+├─ build.sh                   macOS 与 Linux 构建入口
+├─ new-project.sh             macOS 与 Linux 新建项目入口
 ├─ scripts/
 │  ├─ new-project.ps1         Windows 新建项目脚手架
 │  ├─ new_project.py          跨平台新建项目
@@ -387,8 +433,8 @@ project/
 
 ## 已知限制
 
-- 构建脚本以 Windows PowerShell 为主；macOS/Linux 可手动执行 `prepare.py`、`backmatter.py`、`latexmk`，或自行改写 `build.ps1`。
-- 字体默认使用 Windows 自带 SimSun/SimHei；其他系统需修改 `preamble.tex`。
+- 构建脚本以 Windows PowerShell 为主；macOS 与 Linux 用 `build.py` 或 `build.sh`，不要改写 `build.ps1`。
+- 字体由模板自动检测：Windows 用 SimSun/SimHei，macOS 用 Songti SC，Linux 用 Noto CJK 或 Fandol。
 - 索引保留原书页码，不重映射到译文分页。
 - PDF / RTF / ODT 抽取不保留完整脚注与图片；扫描版 PDF 需先 OCR。
 - MOBI/AZW3 依赖 Calibre 的 `ebook-convert`。
