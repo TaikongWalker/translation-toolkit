@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "estimate.py output",
+  "type": "object",
+  "required": ["ok", "project", "assumptions", "totals"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "project": { "type": "string" },
+    "title": { "type": "string" },
+    "basis": { "type": ["string", "null"] },
+    "assumptions": {
+      "type": "object",
+      "required": [
+        "words_per_agent",
+        "concurrency",
+        "words_per_minute",
+        "overhead_minutes",
+        "cjk_per_word",
+        "passes"
+      ],
+      "properties": {
+        "words_per_agent": { "type": "integer", "minimum": 1 },
+        "concurrency": { "type": "integer", "minimum": 1 },
+        "words_per_minute": { "type": "number", "exclusiveMinimum": 0 },
+        "overhead_minutes": { "type": "number", "minimum": 0 },
+        "cjk_per_word": { "type": "number", "exclusiveMinimum": 0 },
+        "passes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "required": [
+        "units",
+        "words",
+        "paragraphs",
+        "chunks",
+        "agents",
+        "waves",
+        "est_cjk",
+        "agent_minutes",
+        "wall_minutes"
+      ],
+      "properties": {
+        "units": { "type": "integer", "minimum": 0 },
+        "words": { "type": "integer", "minimum": 0 },
+        "paragraphs": { "type": "integer", "minimum": 0 },
+        "chunks": { "type": "integer", "minimum": 0 },
+        "agents": { "type": "integer", "minimum": 0 },
+        "waves": { "type": "integer", "minimum": 0 },
+        "est_cjk": { "type": "integer", "minimum": 0 },
+        "agent_minutes": { "type": "number", "minimum": 0 },
+        "wall_minutes": { "type": "number", "minimum": 0 }
+      }
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["unit", "file", "words", "paragraphs", "chunks", "est_cjk", "est_minutes"],
+        "properties": {
+          "unit": { "type": "string" },
+          "file": { "type": "string" },
+          "words": { "type": "integer", "minimum": 0 },
+          "paragraphs": { "type": "integer", "minimum": 0 },
+          "chunks": { "type": "integer", "minimum": 0 },
+          "est_cjk": { "type": "integer", "minimum": 0 },
+          "est_minutes": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "error": { "type": "string" }
+  }
+}

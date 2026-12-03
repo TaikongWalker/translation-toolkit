@@ -40,6 +40,7 @@ python scripts/status.py --project projects/my-book --json
 | `extract.py --input <f> --out <p>/source --json` | 多格式原文抽取 | `format` `backend` `files` `units[]` `warnings[]` |
 | `extract.py --list-formats --json` | 后端可用性 | `engines` `formats[]` |
 | `build.ps1 -Project <p> -Json` / `build.py --project <p> --json` | 构建 PDF | `ok` `pdf` `product` `pages` `check{ok,error,warn,info}` |
+| `estimate.py --project <p> --json` | 体量、任务数、agent 数与工时预估 | `ok` `assumptions` `totals{units,words,chunks,agents,waves,est_cjk,agent_minutes,wall_minutes}` |
 
 退出码：`0` 成功/无阻断；`1` 有阻断项、参数错误或文件不可读。不要把警告当成功，也不要把提示当错误。
 

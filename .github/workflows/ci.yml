@@ -35,6 +35,9 @@ jobs:
       - name: Check structure
         run: python scripts/check_structure.py
 
+      - name: Estimate volume
+        run: python scripts/estimate.py --project projects/ci-smoke --json
+
       - name: Package lite release
         run: python scripts/package_release.py --lite --out dist/releases
 

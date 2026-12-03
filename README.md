@@ -13,6 +13,7 @@
 - 一个项目一本书：分章 `.tex`、自动生成目录与术语表、XeLaTeX 编译 PDF
 - 通过 Pandoc 导出 EPUB / DOCX / HTML / Markdown，PDF 仍由 XeLaTeX 生成
 - 自动核对脚注数、图数、节数、TODO 残留、标点与数字
+- 开译前按字数与章节估算任务数、agent 数、并发轮次与工时（`scripts/estimate.py`）
 - 把原文参考文献与索引转换为 LaTeX 并纳入成书
 - 项目模板 + 脚手架，几分钟内开始一本新书
 - **Agent native**：每个阶段都有 `--json` 命令、稳定退出码与机器契约（`AGENTS.md`、`agent/capabilities.json`）
@@ -243,6 +244,29 @@ python3 scripts/fetch_pricing.py
 
 `dashboard.exe` 仅适用于 Windows；macOS/Linux 用上面的 Python 命令。轻量版不包含 `dashboard/`、`launcher/`、`dashboard.exe`，但 `scripts/progress.py` 仍可用于进度与成本估算。
 
+## 翻译体量预估
+
+开译前先算清楚要切多少任务、开多少 agent、跑多久：
+
+```bash
+python scripts/estimate.py --project projects/my-book --detail
+python scripts/estimate.py --project projects/my-book --budget 8000 --concurrency 5 --json
+```
+
+输出待译单元、原文词数、预计译文汉字、任务数、agent 数、并发轮次、agent 工时与墙钟时间。切分按段落边界进行，不拆段；单段超过预算时保留整段。
+
+常用参数：
+
+| 参数 | 默认 | 说明 |
+|---|---:|---|
+| `--budget` | `6000` | 每个 agent 的原文词数预算 |
+| `--concurrency` | `5` | 同时运行的 agent 数 |
+| `--wpm` | `400` | 单个 agent 每分钟翻译词数 |
+| `--overhead` | `5` | 每个任务的准备与自检分钟数 |
+| `--passes` | `1` | 翻译轮数；含返工可填 2 |
+
+估算只含首译生成与单任务开销，不含审校、事实核查和人工阅读。口径与 JSON 字段见 [`docs/08-体量估算.md`](docs/08-体量估算.md)。
+
 ## 输出格式
 
 PDF 是主格式，由 XeLaTeX 排版；其他格式通过 Pandoc 从同一份 LaTeX 稿导出：
@@ -299,6 +323,7 @@ translation-toolkit/
 │  ├─ term_candidates.py     术语候选提取
 │  ├─ init_project.py        写入元数据
 │  ├─ progress.py            进度与首译/复核成本
+│  ├─ estimate.py            体量、任务数、agent 数与工时预估
 │  ├─ dashboard_server.py    本地看板服务 / JSON 导出
 │  ├─ fetch_pricing.py       从 models.dev 拉取模型价格
 │  ├─ check_structure.py     项目结构与命名检查
@@ -347,7 +372,7 @@ project/
 2. **原文是唯一依据。** 不遗漏、不增写、不“顺”掉信息；歧义保留并在译者注中说明。
 3. **注释和配图是正文的一部分。** 原文脚注、图注、表格、题词、献词都必须落地，数量可自动核对。
 
-详见 [`docs/01-工作流.md`](docs/01-工作流.md)、[`docs/02-翻译规范.md`](docs/02-翻译规范.md)、[`docs/03-质检清单.md`](docs/03-质检清单.md)、[`docs/04-排版规范.md`](docs/04-排版规范.md)。
+详见 [`docs/01-工作流.md`](docs/01-工作流.md)、[`docs/02-翻译规范.md`](docs/02-翻译规范.md)、[`docs/03-质检清单.md`](docs/03-质检清单.md)、[`docs/04-排版规范.md`](docs/04-排版规范.md)、[`docs/08-体量估算.md`](docs/08-体量估算.md)。
 
 ## 与同类项目的区别
 

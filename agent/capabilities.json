@@ -1,6 +1,6 @@
 {
   "name": "translation-toolkit",
-  "version": "0.8.4",
+  "version": "0.11.0",
   "description": "Agent-facing contract for the translation toolkit. Human docs live in docs/; this file is the machine-readable index.",
   "entrypoints": {
     "status": {
@@ -169,6 +169,28 @@
         "build/*",
         "dist/*.pdf"
       ]
+    },
+    "estimate": {
+      "command": "python scripts/estimate.py --project <project> --json",
+      "purpose": "Estimate translation volume before starting: chunk tasks, agent count, concurrency waves, agent-hours and wall-clock time from word counts and paragraph boundaries.",
+      "options": {
+        "--budget": "source words per agent task (default 6000)",
+        "--concurrency": "parallel agents (default 5)",
+        "--wpm": "source words per minute per agent (default 400)",
+        "--overhead": "minutes per task for setup and self-check (default 5)",
+        "--passes": "translation passes (default 1)",
+        "--unit": "limit to one unit, e.g. ch05-02",
+        "--max-units": "limit to first N units",
+        "--all": "include already translated units",
+        "--detail": "include per-unit table"
+      },
+      "reads": [
+        "project.json",
+        "source/manifest.csv",
+        "source/*.md",
+        "notes/progress.csv"
+      ],
+      "schema": "agent/schemas/estimate.schema.json"
     }
   },
   "exit_codes": {
