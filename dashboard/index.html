@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>翻译工作台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">翻译工作台</a>
+    <div class="topmeta">
+      <span id="workspace-label" class="meta-text"></span>
+      <span id="generated-at" class="meta-text"></span>
+      <button id="refresh" class="btn" type="button">刷新</button>
+    </div>
+  </header>
+
+  <div id="notice" class="notice hidden">
+    <span id="notice-text"></span>
+    <a id="notice-action" href="?">使用我自己的工作区</a>
+  </div>
+
+  <main id="app" class="wrap" aria-live="polite"></main>
+
+  <footer class="footer">
+    <span>只读 · 本地运行</span>
+    <span>
+      数据来自项目目录，成本仅为估算
+      <button id="shutdown" class="link-btn hidden" type="button">停止服务</button>
+    </span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

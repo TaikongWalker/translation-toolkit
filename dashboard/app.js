@@ -1,0 +1,820 @@
+(() => {
+  "use strict";
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const nf = new Intl.NumberFormat("zh-CN");
+
+  const state = {
+    data: null,
+    source: "live",
+    error: null,
+    search: "",
+    stage: "all",
+    sort: "remaining",
+    savedPrices: null,
+    savedReview: null,
+    pricing: null,
+    pricingError: null,
+    selectedModel: null,
+    prices: {
+      priceIn: "",
+      priceOut: "",
+      tokensPerWord: 1.4,
+      tokensPerChar: 1.5,
+    },
+    review: {
+      priceIn: "",
+      priceOut: "",
+      outputRatio: 0.3,
+      inputPerChar: 1.0,
+    },
+  };
+
+  const fmtInt = (value) => (value === null || value === undefined ? "—" : nf.format(Math.round(value)));
+  const fmtPct = (value) => (value === null || value === undefined ? "—" : `${(value * 100).toFixed(1)}%`);
+  const fmtMoney = (value) => (value === null || value === undefined ? "—" : `$${value.toFixed(2)}`);
+  const numOrNull = (value) => {
+    const n = Number.parseFloat(value);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  function escapeHTML(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function statusClass(status) {
+    if (!status) return "empty";
+    if (status.includes("终检") || status.includes("定稿")) return "final";
+    if (status.includes("复核") || status.includes("审校") || status.includes("润色")) return "review";
+    if (status.includes("初译") || status.includes("已译") || status.includes("翻译")) return "draft";
+    if (status.includes("完成")) return "final";
+    return "empty";
+  }
+
+  function progressLine(progress) {
+    const pct = progress === null || progress === undefined ? 0 : Math.max(0, Math.min(1, progress));
+    return `
+      <div class="progress-line">
+        <div class="bar" aria-hidden="true"><span style="width:${(pct * 100).toFixed(1)}%"></span></div>
+        <span>${fmtPct(progress)}</span>
+      </div>`;
+  }
+
+  function formatTime(value) {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  async function fetchJSON(url) {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    const type = response.headers.get("content-type") || "";
+    if (!type.includes("json")) throw new Error("not json");
+    return response.json();
+  }
+
+  function loadPriceState() {
+    try {
+      state.savedPrices = JSON.parse(localStorage.getItem("dashboard.prices") || "null");
+      state.savedReview = JSON.parse(localStorage.getItem("dashboard.reviewPrices") || "null");
+    } catch {
+      state.savedPrices = null;
+      state.savedReview = null;
+    }
+  }
+
+  function savePriceState() {
+    state.savedPrices = { ...state.prices };
+    try {
+      localStorage.setItem("dashboard.prices", JSON.stringify(state.prices));
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  function saveReviewState() {
+    state.savedReview = { ...state.review };
+    try {
+      localStorage.setItem("dashboard.reviewPrices", JSON.stringify(state.review));
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  function applyDefaults(data) {
+    const defaults = data?.defaults || {};
+    const saved = state.savedPrices || {};
+    const savedReview = state.savedReview || {};
+    state.prices = {
+      priceIn: saved.priceIn ?? (defaults.price_in ?? ""),
+      priceOut: saved.priceOut ?? (defaults.price_out ?? ""),
+      tokensPerWord: saved.tokensPerWord ?? (defaults.tokens_per_word ?? 1.4),
+      tokensPerChar: saved.tokensPerChar ?? (defaults.tokens_per_char ?? 1.5),
+    };
+    state.review = {
+      priceIn: savedReview.priceIn ?? (defaults.review_price_in ?? state.prices.priceIn ?? ""),
+      priceOut: savedReview.priceOut ?? (defaults.review_price_out ?? state.prices.priceOut ?? ""),
+      outputRatio: savedReview.outputRatio ?? (defaults.review_output_ratio ?? 0.3),
+      inputPerChar: savedReview.inputPerChar ?? (defaults.review_input_per_char ?? 1.0),
+    };
+  }
+
+  async function loadData() {
+    const params = new URLSearchParams(location.search);
+    const demo = params.get("demo") === "1";
+    const fixture = params.get("fixture");
+
+    if (fixture === "empty") {
+      const data = await fetchJSON("fixtures/empty.json");
+      return { data, source: "fixture" };
+    }
+    if (demo) {
+      const data = await fetchJSON("demo-data.json");
+      return { data, source: "demo" };
+    }
+
+    try {
+      const data = await fetchJSON("/api/data");
+      return { data, source: "live" };
+    } catch {
+      // 静态导出模式：data.json 与 index.html 同目录
+      try {
+        const data = await fetchJSON("data.json");
+        return { data, source: "static" };
+      } catch {
+        return { data: null, source: "none" };
+      }
+    }
+  }
+
+  async function loadPricing() {
+    try {
+      const pricing = await fetchJSON("pricing.json");
+      if (pricing && Array.isArray(pricing.models)) {
+        state.pricing = pricing;
+        state.pricingError = null;
+        return;
+      }
+      state.pricingError = "pricing.json 格式不正确";
+    } catch {
+      state.pricingError = "未找到 pricing.json";
+    }
+  }
+
+  function updateChrome() {
+    const data = state.data;
+    $("#workspace-label").textContent = data?.workspace?.label
+      ? `工作区：${data.workspace.label}`
+      : "";
+    $("#generated-at").textContent = data?.generated_at
+      ? `数据 ${formatTime(data.generated_at)}`
+      : "";
+
+    const shutdown = $("#shutdown");
+    if (shutdown) {
+      shutdown.classList.toggle("hidden", state.source !== "live");
+    }
+
+    const notice = $("#notice");
+    const text = $("#notice-text");
+    const action = $("#notice-action");
+    if (state.source === "fixture") {
+      text.textContent = "当前显示测试数据。";
+      action.textContent = "使用我自己的工作区";
+      action.href = "?";
+      notice.classList.remove("hidden");
+    } else if (state.source === "demo") {
+      text.textContent = "当前显示示例数据，不是你的项目。";
+      action.textContent = "使用我自己的工作区";
+      action.href = "?";
+      notice.classList.remove("hidden");
+    } else if (state.source === "static") {
+      text.textContent = "当前显示静态导出的数据；重新生成 data.json 后刷新。";
+      action.textContent = "尝试连接本地服务";
+      action.href = "?";
+      notice.classList.remove("hidden");
+    } else {
+      notice.classList.add("hidden");
+    }
+  }
+
+  function renderWelcome() {
+    const hasData = state.data && Array.isArray(state.data.projects);
+    const empty = hasData && state.data.projects.length === 0;
+    const title = empty ? "这个工作区还没有项目" : "连接你的翻译工作区";
+    const lead = empty
+      ? "目录存在，但没有发现可识别的项目。"
+      : "看板是只读的。它扫描工作区里的 projects/ 目录，不修改任何文件。";
+
+    $("#app").innerHTML = `
+      <section class="welcome">
+        <h1>${escapeHTML(title)}</h1>
+        <p>${escapeHTML(lead)}</p>
+        <p>在本地启动服务，或把导出的 JSON 放到 <code>dashboard/</code> 下：</p>
+        <pre>python scripts/dashboard_server.py --workspace .</pre>
+        <p>每个项目至少需要一个 <code>project.json</code>，或 <code>notes/progress.csv</code> 或 <code>chapters/</code> 目录。</p>
+        <div class="actions">
+          <a class="btn primary" href="?demo=1">加载示例数据</a>
+          <button class="btn" type="button" id="welcome-refresh">刷新</button>
+        </div>
+        ${state.error ? `<p class="error">${escapeHTML(state.error)}</p>` : ""}
+      </section>`;
+    $("#welcome-refresh")?.addEventListener("click", refresh);
+  }
+
+  function renderOverview() {
+    if (!state.data || !Array.isArray(state.data.projects) || state.data.projects.length === 0) {
+      renderWelcome();
+      return;
+    }
+
+    const { totals } = state.data;
+    const stages = [...new Set(state.data.projects.map((p) => p.stage).filter(Boolean))];
+
+    $("#app").innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>项目总览</h1>
+          <p>按正文原文词数加权；成本仅为剩余首译估算。</p>
+        </div>
+        <div class="meta-text">${escapeHTML(state.data.workspace?.label || "")} · ${state.data.projects.length} 个项目</div>
+      </div>
+
+      <section class="summary" aria-label="汇总">
+        <div class="summary-item"><div class="summary-label">项目数</div><div class="summary-value">${fmtInt(totals.projects)}</div></div>
+        <div class="summary-item"><div class="summary-label">原文词数</div><div class="summary-value">${fmtInt(totals.total_words)}</div></div>
+        <div class="summary-item"><div class="summary-label">已译词数</div><div class="summary-value">${fmtInt(totals.translated_words)}</div></div>
+        <div class="summary-item"><div class="summary-label">首译进度</div><div class="summary-value">${fmtPct(totals.progress)}</div></div>
+        <div class="summary-item"><div class="summary-label">译文汉字</div><div class="summary-value">${fmtInt(totals.translated_cjk)}</div></div>
+        <div class="summary-item"><div class="summary-label">PDF 页数</div><div class="summary-value">${fmtInt(totals.pdf_pages)}</div></div>
+      </section>
+
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="搜索书名、作者或 slug" autocomplete="off">
+        <select id="stage-filter" aria-label="按阶段筛选">
+          <option value="all">全部阶段</option>
+          ${stages.map((s) => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`).join("")}
+        </select>
+        <select id="sort" aria-label="排序">
+          <option value="remaining">按剩余词数</option>
+          <option value="progress">按进度</option>
+          <option value="words">按原文词数</option>
+          <option value="title">按书名</option>
+        </select>
+        <span class="spacer"></span>
+        <span class="meta-text" id="row-count"></span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>项目</th>
+              <th class="hide-sm">版本</th>
+              <th>阶段</th>
+              <th class="num">原文词数</th>
+              <th class="num hide-sm">已译词数</th>
+              <th>首译进度</th>
+              <th class="num hide-md">已译汉字</th>
+              <th class="num">剩余词数</th>
+              <th class="num">PDF</th>
+              <th class="hide-lg">更新</th>
+            </tr>
+          </thead>
+          <tbody id="project-rows"></tbody>
+        </table>
+      </div>`;
+
+    $("#search").value = state.search;
+    $("#stage-filter").value = state.stage;
+    $("#sort").value = state.sort;
+
+    $("#search").addEventListener("input", (event) => {
+      state.search = event.target.value;
+      updateProjectRows();
+    });
+    $("#stage-filter").addEventListener("change", (event) => {
+      state.stage = event.target.value;
+      updateProjectRows();
+    });
+    $("#sort").addEventListener("change", (event) => {
+      state.sort = event.target.value;
+      updateProjectRows();
+    });
+
+    const tbody = $("#project-rows");
+    tbody.addEventListener("click", (event) => {
+      const row = event.target.closest("tr[data-slug]");
+      if (row) location.hash = `#/project/${encodeURIComponent(row.dataset.slug)}`;
+    });
+    tbody.addEventListener("keydown", (event) => {
+      const row = event.target.closest("tr[data-slug]");
+      if (row && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        location.hash = `#/project/${encodeURIComponent(row.dataset.slug)}`;
+      }
+    });
+
+    updateProjectRows();
+  }
+
+  function filteredProjects() {
+    let projects = [...(state.data?.projects || [])];
+    const query = state.search.trim().toLowerCase();
+    if (query) {
+      projects = projects.filter((p) =>
+        [p.title, p.slug, p.author].some((value) => String(value || "").toLowerCase().includes(query))
+      );
+    }
+    if (state.stage !== "all") {
+      projects = projects.filter((p) => p.stage === state.stage);
+    }
+    const value = (p) => (p.remaining_words === null || p.remaining_words === undefined ? -1 : p.remaining_words);
+    if (state.sort === "progress") {
+      projects.sort((a, b) => (b.progress ?? -1) - (a.progress ?? -1));
+    } else if (state.sort === "words") {
+      projects.sort((a, b) => (b.total_words ?? -1) - (a.total_words ?? -1));
+    } else if (state.sort === "title") {
+      projects.sort((a, b) => String(a.title).localeCompare(String(b.title), "zh-CN"));
+    } else {
+      projects.sort((a, b) => value(b) - value(a));
+    }
+    return projects;
+  }
+
+  function updateProjectRows() {
+    const projects = filteredProjects();
+    const tbody = $("#project-rows");
+    if (!tbody) return;
+    $("#row-count").textContent = `${projects.length} / ${state.data.projects.length}`;
+
+    if (projects.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state">没有匹配的项目</div></td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = projects.map((p) => `
+      <tr data-slug="${escapeHTML(p.slug)}" tabindex="0">
+        <td class="title-cell">
+          <strong>${escapeHTML(p.title)}</strong>
+          <small>${escapeHTML(p.slug)}${p.author ? ` · ${escapeHTML(p.author)}` : ""}</small>
+        </td>
+        <td class="hide-sm">${escapeHTML(p.version || "—")}</td>
+        <td><span class="badge ${statusClass(p.stage)}">${escapeHTML(p.stage || "—")}</span></td>
+        <td class="num">${fmtInt(p.total_words)}</td>
+        <td class="num hide-sm">${fmtInt(p.translated_words)}</td>
+        <td class="progress-cell">${progressLine(p.progress)}</td>
+        <td class="num hide-md">${fmtInt(p.translated_cjk)}</td>
+        <td class="num">${fmtInt(p.remaining_words)}</td>
+        <td class="num">${fmtInt(p.pdf_pages)}</td>
+        <td class="hide-lg">${escapeHTML(p.last_updated || "—")}</td>
+      </tr>`).join("");
+  }
+
+  function renderDetail(slug) {
+    const project = state.data?.projects?.find((p) => p.slug === slug);
+    if (!project) {
+      $("#app").innerHTML = `
+        <section class="welcome">
+          <h1>未找到项目</h1>
+          <p>没有名为 <code>${escapeHTML(slug)}</code> 的项目。</p>
+          <div class="actions"><a class="btn" href="#/">返回总览</a></div>
+        </section>`;
+      return;
+    }
+
+    const prices = state.prices;
+    const counts = Object.entries(project.unit_counts || {})
+      .sort((a, b) => b[1] - a[1])
+      .map(([status, count]) => `<span class="badge ${statusClass(status)}">${escapeHTML(status)} ${count}</span>`)
+      .join("");
+
+    $("#app").innerHTML = `
+      <div class="detail-head">
+        <div>
+          <a class="back" href="#/">← 返回总览</a>
+          <h1>${escapeHTML(project.title)}</h1>
+          <div class="sub">
+            ${project.author ? `${escapeHTML(project.author)} · ` : ""}
+            版本 ${escapeHTML(project.version || "—")} ·
+            <span class="badge ${statusClass(project.stage)}">${escapeHTML(project.stage || "—")}</span>
+          </div>
+        </div>
+        <div class="meta-text">
+          ${project.pdf_pages !== null ? `${project.pdf_pages} 页` : "页数 —"}
+          ${project.last_updated ? ` · 更新 ${escapeHTML(project.last_updated)}` : ""}
+        </div>
+      </div>
+
+      <section class="metrics" aria-label="项目指标">
+        <div class="summary-item"><div class="summary-label">原文词数</div><div class="summary-value">${fmtInt(project.total_words)}</div></div>
+        <div class="summary-item"><div class="summary-label">已译词数</div><div class="summary-value">${fmtInt(project.translated_words)}</div></div>
+        <div class="summary-item"><div class="summary-label">首译进度</div><div class="summary-value">${fmtPct(project.progress)}</div></div>
+        <div class="summary-item"><div class="summary-label">已译汉字</div><div class="summary-value">${fmtInt(project.translated_cjk)}</div></div>
+        <div class="summary-item"><div class="summary-label">剩余词数</div><div class="summary-value">${fmtInt(project.remaining_words)}</div></div>
+        <div class="summary-item"><div class="summary-label">预计剩余汉字</div><div class="summary-value" id="remaining-cjk">—</div></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>剩余首译成本</h2>
+          <span class="hint">单价：美元 / 百万 token</span>
+        </div>
+        <div class="model-picker">
+          <label for="model-search">模型价格预设</label>
+          <input id="model-search" type="search" autocomplete="off"
+                 placeholder="搜索模型或提供商，例如 deepseek"
+                 ${state.pricing ? "" : "disabled"}>
+          <div id="model-menu" class="model-menu hidden"></div>
+          <div id="model-hint" class="note"></div>
+        </div>
+        <div class="cost-grid">
+          <div class="field"><label for="price-in">输入单价</label><input id="price-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 0.27" value="${prices.priceIn}"></div>
+          <div class="field"><label for="price-out">输出单价</label><input id="price-out" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 1.10" value="${prices.priceOut}"></div>
+          <div class="field"><label for="tokens-word">每词输入 token</label><input id="tokens-word" type="number" min="0" step="0.1" value="${prices.tokensPerWord}"></div>
+          <div class="field"><label for="tokens-char">每字输出 token</label><input id="tokens-char" type="number" min="0" step="0.1" value="${prices.tokensPerChar}"></div>
+        </div>
+        <div class="cost-result" id="cost-result"></div>
+        <div class="note">仅首译；不含审校、润色、重试与提示词开销。比例按已译部分的历史数据估算。</div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>复核成本</h2>
+          <span class="hint">按已译部分双语复核估算</span>
+        </div>
+        <div class="cost-grid">
+          <div class="field"><label for="review-price-in">复核输入单价</label><input id="review-price-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 0.27" value="${state.review.priceIn}"></div>
+          <div class="field"><label for="review-price-out">复核输出单价</label><input id="review-price-out" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 1.10" value="${state.review.priceOut}"></div>
+          <div class="field"><label for="review-ratio">输出比例</label><input id="review-ratio" type="number" min="0" max="1" step="0.05" value="${state.review.outputRatio}"></div>
+          <div class="field"><label for="review-input-char">每汉字输入 token</label><input id="review-input-char" type="number" min="0" step="0.1" value="${state.review.inputPerChar}"></div>
+        </div>
+        <div class="cost-result" id="review-result"></div>
+        <div class="note">仅已译部分；输出按译文的给定比例估算，不含多轮返工、事实核查与人工时间。</div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>状态分布</h2><span class="hint">${project.units?.length || 0} 个单元</span></div>
+        <div class="status-line">${counts || '<span class="badge empty">暂无数据</span>'}</div>
+      </section>
+
+      ${project.warnings?.length ? `
+      <section class="panel">
+        <div class="panel-head"><h2>数据提示</h2></div>
+        <ul class="warnings">${project.warnings.map((w) => `<li>${escapeHTML(w)}</li>`).join("")}</ul>
+      </section>` : ""}
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>逐单元明细</h2>
+          <span class="hint">${project.basis === "fulltext" ? "单文件项目，按进度表估算" : "按原文词数加权"}</span>
+        </div>
+        <div class="units-toolbar">
+          <select id="unit-status" aria-label="按状态筛选"><option value="all">全部状态</option></select>
+          <select id="unit-sort" aria-label="单元排序">
+            <option value="id">按单元</option>
+            <option value="words">按原文词数</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>单元</th><th class="num">原文词数</th><th>状态</th><th class="num">已译汉字</th><th>进度</th></tr></thead>
+            <tbody id="unit-rows"></tbody>
+          </table>
+        </div>
+      </section>`;
+
+    const statusSelect = $("#unit-status");
+    const statuses = [...new Set((project.units || []).map((u) => u.status).filter(Boolean))].sort();
+    statusSelect.innerHTML += statuses.map((s) => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`).join("");
+
+    statusSelect.addEventListener("change", () => updateUnitRows(project));
+    $("#unit-sort").addEventListener("change", () => updateUnitRows(project));
+
+    ["#price-in", "#price-out", "#tokens-word", "#tokens-char"].forEach((selector) => {
+      $(selector).addEventListener("input", () => {
+        state.prices = {
+          priceIn: $("#price-in").value,
+          priceOut: $("#price-out").value,
+          tokensPerWord: $("#tokens-word").value,
+          tokensPerChar: $("#tokens-char").value,
+        };
+        savePriceState();
+        updateCost(project);
+        updateReviewCost(project);
+      });
+    });
+
+    ["#review-price-in", "#review-price-out", "#review-ratio", "#review-input-char"].forEach((selector) => {
+      $(selector).addEventListener("input", () => {
+        state.review = {
+          priceIn: $("#review-price-in").value,
+          priceOut: $("#review-price-out").value,
+          outputRatio: $("#review-ratio").value,
+          inputPerChar: $("#review-input-char").value,
+        };
+        saveReviewState();
+        updateReviewCost(project);
+      });
+    });
+
+    updateUnitRows(project);
+    bindModelPicker(project);
+    updateCost(project);
+    updateReviewCost(project);
+  }
+
+  function updateUnitRows(project) {
+    const tbody = $("#unit-rows");
+    if (!tbody) return;
+    const status = $("#unit-status")?.value || "all";
+    const sort = $("#unit-sort")?.value || "id";
+    let units = [...(project.units || [])];
+    if (status !== "all") units = units.filter((u) => u.status === status);
+    if (sort === "words") {
+      units.sort((a, b) => (b.words ?? -1) - (a.words ?? -1));
+    } else {
+      units.sort((a, b) => String(a.id).localeCompare(String(b.id), "zh-CN"));
+    }
+
+    if (units.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state">暂无逐单元数据</div></td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = units.map((u) => `
+      <tr>
+        <td>
+          <strong>${escapeHTML(u.id)}</strong>
+          ${u.title && u.title !== u.id ? `<small class="unit-title" title="${escapeHTML(u.title)}">${escapeHTML(u.title)}</small>` : ""}
+        </td>
+        <td class="num">${fmtInt(u.words)}</td>
+        <td><span class="badge ${statusClass(u.status)}">${escapeHTML(u.status || "—")}</span></td>
+        <td class="num">${fmtInt(u.zh_chars)}</td>
+        <td class="progress-cell">${progressLine(u.progress)}</td>
+      </tr>`).join("");
+  }
+
+  function formatPrice(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return "—";
+    return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  }
+
+  function updateModelHint() {
+    const hint = $("#model-hint");
+    if (!hint) return;
+    if (!state.pricing) {
+      hint.textContent = state.pricingError
+        ? `${state.pricingError}；运行 python scripts/fetch_pricing.py 后可选择模型。`
+        : "正在载入模型价格…";
+      return;
+    }
+    if (state.selectedModel) {
+      const m = state.selectedModel;
+      hint.innerHTML = `已选 <strong>${escapeHTML(m.provider)} · ${escapeHTML(m.name)}</strong>：$${formatPrice(m.input)} / $${formatPrice(m.output)} 每百万 token。`;
+      return;
+    }
+    hint.textContent = `已载入 ${state.pricing.count.toLocaleString("zh-CN")} 个模型`
+      + (state.pricing.fetched_at ? `，价格 ${formatTime(state.pricing.fetched_at)}` : "")
+      + "；输入名称或提供商筛选。";
+  }
+
+  function bindModelPicker(project) {
+    const input = $("#model-search");
+    const menu = $("#model-menu");
+    if (!input || !menu) return;
+
+    if (state.selectedModel) {
+      input.value = `${state.selectedModel.provider} · ${state.selectedModel.name}`;
+    }
+    updateModelHint();
+    if (!state.pricing) return;
+
+    const models = state.pricing.models;
+    let matches = [];
+    let active = -1;
+
+    const render = () => {
+      const query = input.value.trim().toLowerCase();
+      if (!query) {
+        menu.classList.add("hidden");
+        matches = [];
+        return;
+      }
+      const terms = query.split(/\s+/);
+      matches = models.filter((m) => {
+        const haystack = `${m.provider} ${m.name} ${m.id}`.toLowerCase();
+        return terms.every((term) => haystack.includes(term));
+      });
+      const score = (m) => {
+        const name = m.name.toLowerCase();
+        const provider = m.provider.toLowerCase();
+        if (provider === query) return 0;
+        if (name.startsWith(query)) return 1;
+        if (name.includes(query)) return 2;
+        if (provider.startsWith(query)) return 3;
+        return 4;
+      };
+      matches.sort((a, b) =>
+        score(a) - score(b)
+        || a.provider.localeCompare(b.provider)
+        || a.name.localeCompare(b.name)
+      );
+      matches = matches.slice(0, 40);
+      active = -1;
+      if (matches.length === 0) {
+        menu.innerHTML = `<div class="model-option muted">没有匹配的模型</div>`;
+      } else {
+        menu.innerHTML = matches.map((m, index) => `
+          <div class="model-option" data-index="${index}" role="option">
+            <div>
+              <strong>${escapeHTML(m.name)}</strong>
+              <small>${escapeHTML(m.provider)}</small>
+            </div>
+            <span class="price">$${formatPrice(m.input)} / $${formatPrice(m.output)}</span>
+          </div>`).join("");
+      }
+      menu.classList.remove("hidden");
+    };
+
+    const choose = (model) => {
+      state.selectedModel = model;
+      state.prices = { ...state.prices, priceIn: model.input, priceOut: model.output };
+      state.review = { ...state.review, priceIn: model.input, priceOut: model.output };
+      savePriceState();
+      saveReviewState();
+      $("#price-in").value = model.input;
+      $("#price-out").value = model.output;
+      $("#review-price-in").value = model.input;
+      $("#review-price-out").value = model.output;
+      input.value = `${model.provider} · ${model.name}`;
+      menu.classList.add("hidden");
+      updateModelHint();
+      updateCost(project);
+      updateReviewCost(project);
+    };
+
+    input.addEventListener("input", render);
+    input.addEventListener("focus", () => {
+      if (input.value.trim()) render();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (menu.classList.contains("hidden") || matches.length === 0) return;
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        active = Math.min(active + 1, matches.length - 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        active = Math.max(active - 1, 0);
+      } else if (event.key === "Enter" && active >= 0) {
+        event.preventDefault();
+        choose(matches[active]);
+        return;
+      } else if (event.key === "Escape") {
+        menu.classList.add("hidden");
+        return;
+      }
+      [...menu.querySelectorAll(".model-option[data-index]")].forEach((el, index) => {
+        el.classList.toggle("active", index === active);
+      });
+    });
+    menu.addEventListener("click", (event) => {
+      const option = event.target.closest(".model-option[data-index]");
+      if (option) choose(matches[Number(option.dataset.index)]);
+    });
+  }
+
+  function updateCost(project) {
+    const priceIn = numOrNull($("#price-in")?.value);
+    const priceOut = numOrNull($("#price-out")?.value);
+    const tokensWord = numOrNull($("#tokens-word")?.value) ?? 1.4;
+    const tokensChar = numOrNull($("#tokens-char")?.value) ?? 1.5;
+    const ratio = project.cjk_per_word ?? 1.5;
+    const remainingWords = project.remaining_words;
+    const remainingCjk = remainingWords === null || remainingWords === undefined ? null : remainingWords * ratio;
+    const inputTokens = remainingWords === null || remainingWords === undefined ? null : remainingWords * tokensWord;
+    const outputTokens = remainingCjk === null ? null : remainingCjk * tokensChar;
+    const cost = inputTokens !== null && priceIn !== null && priceOut !== null
+      ? (inputTokens / 1_000_000) * priceIn + (outputTokens / 1_000_000) * priceOut
+      : null;
+
+    const remainingCjkEl = $("#remaining-cjk");
+    if (remainingCjkEl) remainingCjkEl.textContent = fmtInt(remainingCjk);
+
+    const el = $("#cost-result");
+    if (!el) return;
+    if (remainingWords === null || remainingWords === undefined) {
+      el.innerHTML = `<span class="meta-text">没有可估算的剩余词数。</span>`;
+      return;
+    }
+    el.innerHTML = `
+      <span>剩余译文 <strong>${fmtInt(remainingCjk)}</strong> 字</span>
+      <span>输入 <strong>${fmtInt(inputTokens)}</strong> token</span>
+      <span>输出 <strong>${fmtInt(outputTokens)}</strong> token</span>
+      <span>预计 <strong>${fmtMoney(cost)}</strong></span>`;
+  }
+
+  function updateReviewCost(project) {
+    const priceIn = numOrNull($("#review-price-in")?.value);
+    const priceOut = numOrNull($("#review-price-out")?.value);
+    const outputRatio = numOrNull($("#review-ratio")?.value) ?? 0.3;
+    const inputPerChar = numOrNull($("#review-input-char")?.value) ?? 1.0;
+    const words = project.translated_words;
+    const cjk = project.translated_cjk || 0;
+    const el = $("#review-result");
+    if (!el) return;
+
+    if (!words || !cjk) {
+      el.innerHTML = `<span class="meta-text">暂无已译内容，无法估算复核成本。</span>`;
+      return;
+    }
+
+    const inputTokens = words * (state.prices.tokensPerWord || 1.4) + cjk * inputPerChar;
+    const outputTokens = cjk * outputRatio;
+    const cost = priceIn !== null && priceOut !== null
+      ? (inputTokens / 1_000_000) * priceIn + (outputTokens / 1_000_000) * priceOut
+      : null;
+
+    el.innerHTML = `
+      <span>已译 <strong>${fmtInt(words)}</strong> 词 / <strong>${fmtInt(cjk)}</strong> 字</span>
+      <span>输入 <strong>${fmtInt(inputTokens)}</strong> token</span>
+      <span>输出 <strong>${fmtInt(outputTokens)}</strong> token（${(outputRatio * 100).toFixed(0)}%）</span>
+      <span>预计 <strong>${fmtMoney(cost)}</strong></span>`;
+  }
+
+  async function refresh() {
+    const button = $("#refresh");
+    if (button) {
+      button.disabled = true;
+      button.textContent = "刷新中…";
+    }
+    try {
+      const result = await loadData();
+      state.data = result.data;
+      state.source = result.source;
+      state.error = result.data ? null : "无法读取 /api/data 或 data.json。请确认本地服务已启动。";
+      applyDefaults(state.data);
+    } catch (error) {
+      state.error = `读取失败：${error.message}`;
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "刷新";
+      }
+      updateChrome();
+      render();
+    }
+  }
+
+  function render() {
+    updateChrome();
+    const hash = location.hash.replace(/^#/, "") || "/";
+    const match = hash.match(/^\/project\/(.+)$/);
+    if (match) {
+      renderDetail(decodeURIComponent(match[1]));
+    } else {
+      renderOverview();
+    }
+    window.scrollTo({ top: 0 });
+  }
+
+  async function shutdownServer() {
+    if (!confirm("停止本地看板服务？")) return;
+    try {
+      await fetch("/api/shutdown", { method: "POST" });
+      $("#app").innerHTML = `
+        <section class="welcome">
+          <h1>服务已停止</h1>
+          <p>可以关闭此页面。下次双击 <code>dashboard.exe</code> 或重新运行服务即可。</p>
+        </section>`;
+      $("#shutdown").classList.add("hidden");
+      $("#generated-at").textContent = "";
+    } catch (error) {
+      alert(`停止失败：${error.message}`);
+    }
+  }
+
+  async function init() {
+    loadPriceState();
+    $("#refresh").addEventListener("click", refresh);
+    $("#shutdown").addEventListener("click", shutdownServer);
+    window.addEventListener("hashchange", render);
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".model-picker")) {
+        $("#model-menu")?.classList.add("hidden");
+      }
+    });
+    await loadPricing();
+    await refresh();
+  }
+
+  init();
+})();

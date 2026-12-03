@@ -16,6 +16,15 @@
 - **Agent native**：每个阶段都有 `--json` 命令、稳定退出码与机器契约（`AGENTS.md`、`agent/capabilities.json`）
 - **思维阁**：可选择译者文风档位，作为可执行的约束而非模仿（`styles/`）
 
+## 下载版本
+
+- **完整版**：包含工作流、看板、启动器
+- **轻量版**：只包含工作流、脚本、模板和文档，不含 dashboard/、launcher/、dashboard.exe
+
+两个版本的项目结构和数据格式完全相同。轻量版仍可用 scripts/progress.py 查看进度和成本。
+
+发布页会同时提供 	ranslation-toolkit-<version>-full.zip 与 -lite.zip。
+
 ## 源文件格式
 
 `scripts/extract.py` 是统一抽取入口，按扩展名自动选择后端，输出格式与 EPUB 抽取一致（`source/*.md` + `manifest.csv`）。
@@ -176,6 +185,30 @@ cd projects\my-book
 
 产物在 `projects/<slug>/dist/<slug>.pdf`，同时复制一份到工作区根目录的 **`成品/<slug>/`**，便于直接查找。
 
+## 本地看板（可选）
+
+完整版包含看板。双击根目录的 `dashboard.exe`，或：
+
+```powershell
+python scripts\dashboard_server.py --workspace .
+```
+
+打开 `http://127.0.0.1:8787/`。静态导出：
+
+```powershell
+python scripts\dashboard_server.py --workspace . --export dashboard\data.json
+```
+
+模型价格：
+
+```powershell
+python scripts\fetch_pricing.py
+```
+
+从 models.dev 拉取文本模型价格，生成 `dashboard/pricing.json`（不入库）。看板可按模型/提供商搜索，选中后填入首译与复核单价。
+
+轻量版不包含 `dashboard/`、`launcher/`、`dashboard.exe`，但 `scripts/progress.py` 仍可用于进度与成本估算。
+
 ## 输出格式
 
 PDF 是主格式，由 XeLaTeX 排版；其他格式通过 Pandoc 从同一份 LaTeX 稿导出：
@@ -207,7 +240,7 @@ translation-toolkit/
 │  └─ schemas/               status / check / global_check 的 JSON Schema
 ├─ .claude/skills/           阶段技能：立项、初译、审校、润色、终检、选文风、抽样、样本量、质检模式、导出
 ├─ styles/                   思维阁：译者文风档位
-├─ docs/                     工作流、翻译规范、质检清单、排版规范
+├─ docs/                     工作流、翻译规范、质检、排版、看板需求、项目结构
 ├─ scripts/
 │  ├─ new-project.ps1        新建项目脚手架
 │  ├─ build.ps1              一键构建（-Json 输出单行 JSON）
@@ -226,8 +259,17 @@ translation-toolkit/
 │  ├─ check.py               项目级质量检查
 │  ├─ global_check.py        全书结构核对
 │  ├─ term_candidates.py     术语候选提取
-│  └─ init_project.py        写入元数据
+│  ├─ init_project.py        写入元数据
+│  ├─ progress.py            进度与首译/复核成本
+│  ├─ dashboard_server.py    本地看板服务 / JSON 导出
+│  ├─ fetch_pricing.py       从 models.dev 拉取模型价格
+│  ├─ check_structure.py     项目结构与命名检查
+│  └─ package_release.py     打包完整版/轻量版
+├─ dashboard/                可选：本地看板前端
+├─ launcher/                 可选：Windows 启动器源码
+├─ dashboard.exe             可选：Windows 一键启动器
 ├─ _template/                项目模板（不要直接在这里翻译）
+├─ 成品/                     成品副本（本地，不入库）
 └─ projects/                 你的项目（.gitignore 已忽略）
 ```
 

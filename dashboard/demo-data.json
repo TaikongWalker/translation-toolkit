@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-03T18:00:00+08:00",
+  "workspace": {
+    "label": "demo-workspace",
+    "project_count": 3,
+    "skipped_count": 0
+  },
+  "totals": {
+    "projects": 3,
+    "total_words": 120000,
+    "translated_words": 68000,
+    "translated_cjk": 102000,
+    "remaining_words": 52000,
+    "pdf_pages": 180,
+    "progress": 0.5667
+  },
+  "defaults": {
+    "price_in": null,
+    "price_out": null,
+    "tokens_per_word": 1.4,
+    "tokens_per_char": 1.5
+  },
+  "projects": [
+    {
+      "slug": "sample-book",
+      "title": "示例书",
+      "author": "示例作者",
+      "version": "0.1",
+      "stage": "初译",
+      "basis": "manifest",
+      "last_updated": "2026-12-02",
+      "pdf_pages": 80,
+      "total_words": 60000,
+      "translated_words": 20000,
+      "translated_cjk": 30000,
+      "remaining_words": 40000,
+      "cjk_per_word": 1.5,
+      "progress": 0.3333,
+      "unit_counts": {
+        "初译": 2,
+        "未译": 3
+      },
+      "units": [
+        {
+          "id": "ch01",
+          "title": "第一章",
+          "words": 10000,
+          "status": "初译",
+          "zh_chars": 15000,
+          "translated": true,
+          "progress": 1
+        },
+        {
+          "id": "ch02",
+          "title": "第二章",
+          "words": 10000,
+          "status": "初译",
+          "zh_chars": 15000,
+          "translated": true,
+          "progress": 1
+        },
+        {
+          "id": "ch03",
+          "title": "第三章",
+          "words": 13000,
+          "status": "未译",
+          "zh_chars": 0,
+          "translated": false,
+          "progress": 0
+        },
+        {
+          "id": "ch04",
+          "title": "第四章",
+          "words": 13000,
+          "status": "未译",
+          "zh_chars": 0,
+          "translated": false,
+          "progress": 0
+        },
+        {
+          "id": "ch05",
+          "title": "第五章",
+          "words": 14000,
+          "status": "未译",
+          "zh_chars": 0,
+          "translated": false,
+          "progress": 0
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "slug": "another-book",
+      "title": "另一本书",
+      "author": "另一位作者",
+      "version": "0.3",
+      "stage": "终检完成",
+      "basis": "manifest",
+      "last_updated": "2026-11-28",
+      "pdf_pages": 100,
+      "total_words": 40000,
+      "translated_words": 40000,
+      "translated_cjk": 60000,
+      "remaining_words": 0,
+      "cjk_per_word": 1.5,
+      "progress": 1,
+      "unit_counts": {
+        "终检": 4
+      },
+      "units": [
+        {
+          "id": "ch01",
+          "title": "第一章",
+          "words": 10000,
+          "status": "终检",
+          "zh_chars": 15000,
+          "translated": true,
+          "progress": 1
+        },
+        {
+          "id": "ch02",
+          "title": "第二章",
+          "words": 10000,
+          "status": "终检",
+          "zh_chars": 15000,
+          "translated": true,
+          "progress": 1
+        },
+        {
+          "id": "ch03",
+          "title": "第三章",
+          "words": 10000,
+          "status": "终检",
+          "zh_chars": 15000,
+          "translated": true,
+          "progress": 1
+        },
+        {
+          "id": "ch04",
+          "title": "第四章",
+          "words": 10000,
+          "status": "终检",
+          "zh_chars": 15000,
+          "translated": true,
+          "progress": 1
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "slug": "short-piece",
+      "title": "短篇",
+      "author": "第三位作者",
+      "version": "0.9",
+      "stage": "初译",
+      "basis": "fulltext",
+      "last_updated": "2026-12-01",
+      "pdf_pages": null,
+      "total_words": 20000,
+      "translated_words": 8000,
+      "translated_cjk": 12000,
+      "remaining_words": 12000,
+      "cjk_per_word": 1.5,
+      "progress": 0.4,
+      "unit_counts": {
+        "初译": 1,
+        "排版中": 1,
+        "未译": 1
+      },
+      "units": [
+        {
+          "id": "sec01",
+          "title": "第一节",
+          "words": null,
+          "status": "初译",
+          "zh_chars": 12000,
+          "translated": true,
+          "progress": 1
+        },
+        {
+          "id": "sec02",
+          "title": "第二节",
+          "words": null,
+          "status": "排版中",
+          "zh_chars": 0,
+          "translated": false,
+          "progress": 0
+        },
+        {
+          "id": "sec03",
+          "title": "第三节",
+          "words": null,
+          "status": "未译",
+          "zh_chars": 0,
+          "translated": false,
+          "progress": 0
+        }
+      ],
+      "warnings": [
+        "缺少 source/manifest.csv，词数按 fulltext.md 估算",
+        "缺少逐章词数，按进度表估算"
+      ]
+    }
+  ]
+}

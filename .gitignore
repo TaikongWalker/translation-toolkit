@@ -49,3 +49,10 @@ desktop.ini
 
 # 成品输出（便于查找，不纳入版本库）
 成品/
+
+# 看板本地数据
+dashboard/data.json
+dashboard/pricing.json
+
+# 发布包
+dist/

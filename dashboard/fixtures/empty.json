@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-03T18:00:00+08:00",
+  "workspace": {
+    "label": "empty-workspace",
+    "project_count": 0,
+    "skipped_count": 0
+  },
+  "totals": {
+    "projects": 0,
+    "total_words": 0,
+    "translated_words": 0,
+    "translated_cjk": 0,
+    "remaining_words": 0,
+    "pdf_pages": 0,
+    "progress": null
+  },
+  "defaults": {
+    "price_in": null,
+    "price_out": null,
+    "tokens_per_word": 1.4,
+    "tokens_per_char": 1.5
+  },
+  "projects": []
+}
