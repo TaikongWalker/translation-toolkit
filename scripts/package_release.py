@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXCLUDE_DIRS = {".git", "dist", "build", "__pycache__", "projects", "成品"}
+EXCLUDE_DIRS = {".git", "dist", "build", "__pycache__", "projects", "成品", "site"}
 EXCLUDE_FILES = {
     "dashboard/data.json",
     "dashboard/pricing.json",
