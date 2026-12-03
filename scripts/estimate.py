@@ -70,6 +70,15 @@ def pack_paragraphs(paragraphs: list[str], budget: int) -> list[dict]:
     return chunks
 
 
+def schedule(tasks: list[dict], concurrency: int, wpm: float, overhead: float) -> float:
+    """按顺序把任务分给当前最空的 agent，返回最大负载（分钟）。"""
+    workers = [0.0] * max(1, concurrency)
+    for task in tasks:
+        idx = min(range(len(workers)), key=workers.__getitem__)
+        workers[idx] += overhead + (task["words"] / wpm if wpm else 0)
+    return max(workers) if workers else 0.0
+
+
 def plan_project(project: Path, args: argparse.Namespace) -> dict:
     if not project.is_dir():
         raise ValueError(f"项目目录不存在：{project}")
@@ -158,16 +167,20 @@ def plan_project(project: Path, args: argparse.Namespace) -> dict:
     agents = len(tasks)
     waves = math.ceil(agents / args.concurrency) if args.concurrency else agents
 
-    # 按顺序把任务分给当前负载最小的 agent，估算墙钟时间
-    worker_minutes = [0.0] * max(1, args.concurrency)
-    for task in tasks:
-        idx = min(range(len(worker_minutes)), key=worker_minutes.__getitem__)
-        worker_minutes[idx] += args.overhead + (task["words"] / args.wpm if args.wpm else 0)
-
     agent_minutes = sum(
         args.overhead + (task["words"] / args.wpm if args.wpm else 0) for task in tasks
     )
-    wall_minutes = max(worker_minutes) if worker_minutes else 0.0
+    wall_minutes = schedule(tasks, args.concurrency, args.wpm, args.overhead)
+
+    compare_values = []
+    for raw in str(args.compare).split(","):
+        raw = raw.strip()
+        if raw.isdigit() and int(raw) > 0:
+            compare_values.append(int(raw))
+    wall_by_concurrency = {
+        str(c): round(schedule(tasks, c, args.wpm, args.overhead), 1)
+        for c in compare_values
+    }
 
     title = project.name
     project_json = project / "project.json"
@@ -200,6 +213,7 @@ def plan_project(project: Path, args: argparse.Namespace) -> dict:
             "est_cjk": round(total_words * args.char_ratio),
             "agent_minutes": round(agent_minutes, 1),
             "wall_minutes": round(wall_minutes, 1),
+            "wall_minutes_by_concurrency": wall_by_concurrency,
         },
         "units": unit_rows,
     }
@@ -227,7 +241,12 @@ def print_plan(plan: dict, detail: bool) -> None:
     print(f"单任务耗时：词数 / {a['words_per_minute']} 词每分钟 + "
           f"{a['overhead_minutes']} 分钟开销")
     print(f"总 agent 工时：{fmt_hours(totals['agent_minutes'])}")
-    print(f"预计墙钟：{fmt_hours(totals['wall_minutes'])}")
+    print(f"预计墙钟：{fmt_hours(totals['wall_minutes'])}（并发 {a['concurrency']}）")
+    by_c = totals.get("wall_minutes_by_concurrency") or {}
+    if by_c:
+        parts = [f"{c} → {fmt_hours(minutes)}" for c, minutes in by_c.items()]
+        print("并发对照：" + "；".join(parts))
+    print("口径：agent 工时是总劳动量；墙钟是按并发分摊后的日历时间。")
 
     if detail:
         print()
@@ -257,7 +276,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="按字数与章节预估翻译任务、agent 数与工时")
     parser.add_argument("--project", "-p", default=".", help="项目目录，默认当前目录")
     parser.add_argument("--budget", type=int, default=6000, help="每个 agent 的原文词数预算，默认 6000")
-    parser.add_argument("--concurrency", "-c", type=int, default=5, help="并发 agent 数，默认 5")
+    parser.add_argument("--concurrency", "-c", type=int, default=10, help="并发 agent 数，默认 10")
+    parser.add_argument("--compare", default="5,10,20", help="并发对照，逗号分隔，默认 5,10,20")
     parser.add_argument("--wpm", type=float, default=400, help="单个 agent 每分钟翻译词数，默认 400")
     parser.add_argument("--overhead", type=float, default=5, help="每个任务的准备与收尾分钟数，默认 5")
     parser.add_argument("--char-ratio", type=float, default=1.5, help="每原文词预计汉字数，默认 1.5")

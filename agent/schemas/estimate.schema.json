@@ -49,7 +49,11 @@
         "waves": { "type": "integer", "minimum": 0 },
         "est_cjk": { "type": "integer", "minimum": 0 },
         "agent_minutes": { "type": "number", "minimum": 0 },
-        "wall_minutes": { "type": "number", "minimum": 0 }
+        "wall_minutes": { "type": "number", "minimum": 0 },
+        "wall_minutes_by_concurrency": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        }
       }
     },
     "units": {

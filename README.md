@@ -260,7 +260,8 @@ python scripts/estimate.py --project projects/my-book --budget 8000 --concurrenc
 | 参数 | 默认 | 说明 |
 |---|---:|---|
 | `--budget` | `6000` | 每个 agent 的原文词数预算 |
-| `--concurrency` | `5` | 同时运行的 agent 数 |
+| `--concurrency` | `10` | 同时运行的 agent 数 |
+| `--compare` | `5,10,20` | 并发对照 |
 | `--wpm` | `400` | 单个 agent 每分钟翻译词数 |
 | `--overhead` | `5` | 每个任务的准备与自检分钟数 |
 | `--passes` | `1` | 翻译轮数；含返工可填 2 |
