@@ -6,7 +6,24 @@
 
 > **内容边界**：本仓库只包含工具链、文档与空白项目模板，**不包含任何书籍原文、译文或电子书文件**。使用本工具翻译作品前，请自行确认你拥有该作品的翻译与分发授权。
 
-## 它能做什么
+## 目录
+
+- [核心特性](#核心特性)
+- [下载版本](#下载版本)
+- [快速开始](#快速开始)
+- [平台入口](#平台入口)
+- [标准流程](#标准流程)
+- [可选工具](#可选工具)
+- [源文件格式](#源文件格式)
+- [输出格式](#输出格式)
+- [面向 agent](#面向-agent)
+- [思维阁：译者文风](#思维阁译者文风)
+- [目录结构](#目录结构)
+- [与同类项目的区别](#与同类项目的区别)
+- [已知限制](#已知限制)
+- [许可证](#许可证)
+
+## 核心特性
 
 - 从常见阅读文本格式抽取章节与清单：EPUB、PDF、TXT、Markdown、HTML、DOCX、ODT、RTF、FB2、MOBI/AZW3
 - 以 `glossary/terms.csv` 为唯一权威，检查术语一致性与禁用译名
@@ -28,145 +45,6 @@
 两个版本的项目结构和数据格式完全相同。轻量版仍可用 `scripts/progress.py` 查看进度与成本。
 
 发布页会同时提供 `translation-toolkit-<version>-full.zip` 与 `-lite.zip`。
-
-## 源文件格式
-
-`scripts/extract.py` 是统一抽取入口，按扩展名自动选择后端，输出格式与 EPUB 抽取一致（`source/*.md` + `manifest.csv`）。
-
-| 格式 | 后端 | 说明 |
-|---|---|---|
-| `.epub` | 内置 | 保留章节、脚注、图片、表格，效果最好 |
-| `.pdf` | MarkItDown → pdftotext → PyMuPDF | 三者取其一；扫描版需先 OCR；不保留脚注编号与图片 |
-| `.docx` | 内置 / MarkItDown | 内置保留标题样式与脚注位置 |
-| `.txt` `.text` `.md` `.markdown` | 内置 | 按 Markdown 标题、`第一章 / Chapter N` 或空行切分 |
-| `.html` `.htm` `.xhtml` | MarkItDown / 内置 | 保留标题与段落 |
-| `.odt` `.rtf` `.fb2` | 内置 | 基础转换；复杂排版与图片可能丢失 |
-| `.mobi` `.azw3` `.azw` | Calibre | 需 `ebook-convert`，先转 EPUB 再抽取 |
-
-可选依赖：
-
-```powershell
-pip install "markitdown>=0.1.9"     # PDF/HTML 首选后端
-# PDF 备选：安装 poppler（pdftotext）或 pip install pymupdf
-# MOBI/AZW3：安装 Calibre
-```
-
-> MarkItDown 装在用户 site-packages 时，请用普通模式运行 `python scripts/extract.py`，不要加 `-I`（`-I` 会禁用用户 site-packages）。可用 `--engine native` 强制使用内置后端，或用 `--list-formats` 查看当前可用性。
-
-## 面向 agent
-
-仓库从一开始就按“直接给 agent 用”设计：
-
-- `AGENTS.md`：agent 入口、命令契约、推荐工作循环、硬性规则。
-- `agent/capabilities.json`：机器可读的命令索引、读写文件、JSON schema、退出码。
-- `agent/schemas/`：`status`、`check`、`global_check` 的 JSON Schema。
-- `.claude/skills/`：十个阶段技能，可直接被 Claude Code 调用。
-- 所有检查命令支持 `--json`：stdout 只有一份 JSON，日志不混入；退出码 0/1 区分阻断。
-
-一条命令看全书状态：
-
-```powershell
-python scripts/status.py --project projects/my-book --json
-```
-
-返回项目阶段、术语统计、章节 TODO、`check.py` 与 `global_check.py` 的完整结果，以及阻断项列表。
-
-### 容量控制
-
-长章节或长书容易撞上下文上限。工具默认输出已尽量收紧，仍不够时：
-
-```powershell
-python scripts/status.py --project . --json --summary          # 约 1–2 KB
-python scripts/check.py --project . --unit ch03 --json         # 只查一章
-python scripts/check.py --project . --unit ch03 --json `
-  --max-issues 20 --offset 0 --compact                         # 分页取问题
-python scripts/global_check.py --project . --json --summary    # 只看结构汇总
-python scripts/chunk.py --project . --unit ch03 --out chunks/ch03 --json
-```
-
-- `chunk.py` 只在段落边界切分，不拆句子与脚注；`lossless=true` 表示按 `plan.json` 拼回与原文逐字一致。
-- 降载只减少输出或单次输入，不摘要、不删减原文。
-
-### 随机抽样复核
-
-用于全书难免漏检时，用可复现的随机抽样估计残余错误率。
-
-```powershell
-python scripts/audit.py inventory --project .                 # 建立段落配对清单
-python scripts/audit.py verify --project . --json             # 校验对照文件是否过时
-python scripts/audit.py recheck --project . --json            # 列出按正文刷新过的段落
-python scripts/audit.py plan --project . --size 20 --seed 42 --round 1 --json
-python scripts/audit.py record --project . --id ch03:p012 --result omission --note "漏了第二句"
-python scripts/audit.py stats --project . --json               # 覆盖率、错误率、95% 区间
-python scripts/audit.py report --project .                     # notes/audit/report.md
-```
-
-- 段落级配对，按单元分层抽样；默认不重复抽同一段，支持多轮。
-- 每段附自动标记：数字缺失、占位、英文残留、术语缺失、译文缺失。
-- `stats` 给出 Wilson 95% 区间与估计残余错误数；最近 N 轮无新增错误且覆盖率达标时才建议停止。
-- 抽样记录与发现写在 `notes/audit/`，固定 `--seed` 可复现。
-- 要独立重复实验而非扩大覆盖，可用 `--with-replacement`。
-- `verify` 会检查 `notes/_<unit>_pairs.md` 是否仍与当前 `chapters/*.tex` 一致：内容相近则按正文刷新 target，无法匹配的标记为 stale 并在抽样中排除。对照文件是快照，正文润色后应先跑这一步。
-
-### 抽多少段才够
-
-`sample_size.py` 直接回答“跑多少轮、抽多少段”：
-
-```powershell
-python scripts/sample_size.py --project . --margin 0.01 --confidence 0.95 --json
-python scripts/sample_size.py --table
-```
-
-零错误样本的常用结论（rule of three）：
-
-| 目标残余率上界 | 90% 置信 | 95% 置信 | 99% 置信 |
-|---:|---:|---:|---:|
-| 5% | 45 | 59 | 90 |
-| 2% | 114 | 149 | 228 |
-| 1% | 230 | 299 | 459 |
-| 0.5% | 460 | 598 | 919 |
-| 0.1% | 2302 | 2995 | 4603 |
-
-- 给出总段落数时自动做有限总体校正（如 4000 段、1%、95% → 288 段）。
-- 已复核若干段时，用 `--reviewed N --observed K` 计算当前上界与还差多少段。
-- 这给出的是**错误率上界**，不是“绝对无遗漏”的证明；前提是随机抽样、独立复核、能发现被抽段落的错误。
-
-### 选全量还是抽样
-
-两种模式都先做**全量自动结构检查**（术语、标点、脚注/图数量、数字、TODO），区别只在语义复核的覆盖：
-
-```powershell
-python scripts/qa.py --project . --mode full       # 全书每段都生成复核任务
-python scripts/qa.py --project . --mode sample      # 按样本量抽样
-python scripts/qa.py --project . --mode structural  # 只做自动检查
-python scripts/qa.py --project . --mode sample --save   # 记住选择
-```
-
-- `full`：任务写入 `notes/qa/full-plan.json`，不直接刷屏
-- `sample`：自动读取 `sample_size.py` 的样本量，分轮写入 `notes/audit/round-*.json`
-- 输出带粗略 token 估算：本次复核 vs 全书复核，以及节省比例
-- `--save` 把 `qa_mode` 写进 `project.json`，之后直接 `qa.py --project .` 即沿用
-
-## 思维阁：选择译者文风
-
-```powershell
-python scripts/style.py --list
-python scripts/style.py --show academic-faithful
-python scripts/style.py --apply plain-modern --project projects/my-book
-```
-
-档位是“可执行的风格约束”，不是模仿某位译者：
-
-| id | 名称 | 状态 | 适用 |
-|---|---|---|---|
-| `academic-faithful` | 学术忠实体 | stable | 学术专著、理论文本（默认） |
-| `plain-modern` | 现代平实体 | stable | 普及读物、报告 |
-| `literary-fluent` | 文学流畅体 | experimental | 随笔、小说、文学引文 |
-| `classical-concise` | 古典凝练体 | experimental | 序跋、题词、史料引文 |
-
-`--apply` 写入 `notes/style.selected.md` 与 `project.json` 的 `style_id`；项目特有的 `notes/style.md` 仍然优先。详见 `styles/README.md`。
-
-> 思维阁目前为实验性功能，风格描述均为本项目自写，不复制任何受版权保护的译文。
 
 ## 快速开始
 
@@ -292,7 +170,32 @@ python3 scripts/build.py --project projects/my-book --json
 
 Linux 把 `macos` 换成 `linux` 即可。各目录的 `README.md` 有详细说明。
 
-## 本地看板（可选）
+## 标准流程
+
+| 阶段 | 名称 | 产出 | 质量门 |
+|---|---|---|---|
+| 0 | 立项与原文抽取 | `project.json`、`source/` | 章节/图/脚注数量核对 |
+| 1 | 通读与背景卷宗 | `notes/context.md`、逐章摘要 | G1 全局理解 |
+| 2 | 术语提取与定名 | `glossary/terms.csv` v1 | G2 术语冻结 |
+| 3 | 试译校准 | 1000–2000 字样章、风格表 | G3 风格确认 |
+| 4 | 分章初译 | `chapters/*.tex` | 每章自检 |
+| 5 | 双语审校 | 审校记录、修订稿 | G4 准确性 |
+| 6 | 单语润色 | 定稿 | G5 可读性 |
+| 7 | 排版与终检 | PDF 校样 | G6 交付 |
+
+三条铁律：
+
+1. **术语表是法律。** 已定名术语不得临时发挥；新术语先入表再使用。
+2. **原文是唯一依据。** 不遗漏、不增写、不“顺”掉信息；歧义保留并在译者注中说明。
+3. **注释和配图是正文的一部分。** 原文脚注、图注、表格、题词、献词都必须落地，数量可自动核对。
+
+详见 [`docs/01-工作流.md`](docs/01-工作流.md)、[`docs/02-翻译规范.md`](docs/02-翻译规范.md)、[`docs/03-质检清单.md`](docs/03-质检清单.md)、[`docs/04-排版规范.md`](docs/04-排版规范.md)、[`docs/08-体量估算.md`](docs/08-体量估算.md)。
+
+## 可选工具
+
+以下两个组件不参与核心翻译流程，可按需启用。
+
+### 本地看板（可选）
 
 完整版包含看板。Windows 可双击根目录的 `dashboard.exe`；三个平台都可以直接运行：
 
@@ -318,7 +221,7 @@ python3 scripts/fetch_pricing.py
 
 看板会同时显示每个项目的**翻译编排预估**：剩余任务数、agent 数、并发轮次、总 agent 工时与墙钟时间；详情页按“剩余 / 全书”口径切换，逐单元表也会列出每章的任务数与预计工时。
 
-## 翻译体量预估
+### 翻译体量预估
 
 开译前先算清楚要切多少任务、开多少 agent、跑多久：
 
@@ -342,6 +245,30 @@ python scripts/estimate.py --project projects/my-book --budget 8000 --concurrenc
 
 估算只含首译生成与单任务开销，不含审校、事实核查和人工阅读。口径与 JSON 字段见 [`docs/08-体量估算.md`](docs/08-体量估算.md)。
 
+## 源文件格式
+
+`scripts/extract.py` 是统一抽取入口，按扩展名自动选择后端，输出格式与 EPUB 抽取一致（`source/*.md` + `manifest.csv`）。
+
+| 格式 | 后端 | 说明 |
+|---|---|---|
+| `.epub` | 内置 | 保留章节、脚注、图片、表格，效果最好 |
+| `.pdf` | MarkItDown → pdftotext → PyMuPDF | 三者取其一；扫描版需先 OCR；不保留脚注编号与图片 |
+| `.docx` | 内置 / MarkItDown | 内置保留标题样式与脚注位置 |
+| `.txt` `.text` `.md` `.markdown` | 内置 | 按 Markdown 标题、`第一章 / Chapter N` 或空行切分 |
+| `.html` `.htm` `.xhtml` | MarkItDown / 内置 | 保留标题与段落 |
+| `.odt` `.rtf` `.fb2` | 内置 | 基础转换；复杂排版与图片可能丢失 |
+| `.mobi` `.azw3` `.azw` | Calibre | 需 `ebook-convert`，先转 EPUB 再抽取 |
+
+可选依赖：
+
+```powershell
+pip install "markitdown>=0.1.9"     # PDF/HTML 首选后端
+# PDF 备选：安装 poppler（pdftotext）或 pip install pymupdf
+# MOBI/AZW3：安装 Calibre
+```
+
+> MarkItDown 装在用户 site-packages 时，请用普通模式运行 `python scripts/extract.py`，不要加 `-I`（`-I` 会禁用用户 site-packages）。可用 `--engine native` 强制使用内置后端，或用 `--list-formats` 查看当前可用性。
+
 ## 输出格式
 
 PDF 是主格式，由 XeLaTeX 排版；其他格式通过 Pandoc 从同一份 LaTeX 稿导出：
@@ -361,6 +288,121 @@ python scripts/export.py --check            # 检查 Pandoc 是否可用
 - 章节自动编号为“第一章 …”，脚注、译者注、图注、引文保留
 - 版式会简化：复杂表格、索引双栏、精确分页只在 PDF 中保留
 - `--include-backmatter` 可把术语表、参考文献、索引一起导出
+
+## 面向 agent
+
+仓库从一开始就按“直接给 agent 用”设计：
+
+- `AGENTS.md`：agent 入口、命令契约、推荐工作循环、硬性规则。
+- `agent/capabilities.json`：机器可读的命令索引、读写文件、JSON schema、退出码。
+- `agent/schemas/`：`status`、`check`、`global_check` 的 JSON Schema。
+- `.claude/skills/`：十个阶段技能，可直接被 Claude Code 调用。
+- 所有检查命令支持 `--json`：stdout 只有一份 JSON，日志不混入；退出码 0/1 区分阻断。
+
+一条命令看全书状态：
+
+```powershell
+python scripts/status.py --project projects/my-book --json
+```
+
+返回项目阶段、术语统计、章节 TODO、`check.py` 与 `global_check.py` 的完整结果，以及阻断项列表。
+
+### 容量控制
+
+长章节或长书容易撞上下文上限。工具默认输出已尽量收紧，仍不够时：
+
+```powershell
+python scripts/status.py --project . --json --summary          # 约 1–2 KB
+python scripts/check.py --project . --unit ch03 --json         # 只查一章
+python scripts/check.py --project . --unit ch03 --json `
+  --max-issues 20 --offset 0 --compact                         # 分页取问题
+python scripts/global_check.py --project . --json --summary    # 只看结构汇总
+python scripts/chunk.py --project . --unit ch03 --out chunks/ch03 --json
+```
+
+- `chunk.py` 只在段落边界切分，不拆句子与脚注；`lossless=true` 表示按 `plan.json` 拼回与原文逐字一致。
+- 降载只减少输出或单次输入，不摘要、不删减原文。
+
+### 随机抽样复核
+
+用于全书难免漏检时，用可复现的随机抽样估计残余错误率。
+
+```powershell
+python scripts/audit.py inventory --project .                 # 建立段落配对清单
+python scripts/audit.py verify --project . --json             # 校验对照文件是否过时
+python scripts/audit.py recheck --project . --json            # 列出按正文刷新过的段落
+python scripts/audit.py plan --project . --size 20 --seed 42 --round 1 --json
+python scripts/audit.py record --project . --id ch03:p012 --result omission --note "漏了第二句"
+python scripts/audit.py stats --project . --json               # 覆盖率、错误率、95% 区间
+python scripts/audit.py report --project .                     # notes/audit/report.md
+```
+
+- 段落级配对，按单元分层抽样；默认不重复抽同一段，支持多轮。
+- 每段附自动标记：数字缺失、占位、英文残留、术语缺失、译文缺失。
+- `stats` 给出 Wilson 95% 区间与估计残余错误数；最近 N 轮无新增错误且覆盖率达标时才建议停止。
+- 抽样记录与发现写在 `notes/audit/`，固定 `--seed` 可复现。
+- 要独立重复实验而非扩大覆盖，可用 `--with-replacement`。
+- `verify` 会检查 `notes/_<unit>_pairs.md` 是否仍与当前 `chapters/*.tex` 一致：内容相近则按正文刷新 target，无法匹配的标记为 stale 并在抽样中排除。对照文件是快照，正文润色后应先跑这一步。
+
+### 抽多少段才够
+
+`sample_size.py` 直接回答“跑多少轮、抽多少段”：
+
+```powershell
+python scripts/sample_size.py --project . --margin 0.01 --confidence 0.95 --json
+python scripts/sample_size.py --table
+```
+
+零错误样本的常用结论（rule of three）：
+
+| 目标残余率上界 | 90% 置信 | 95% 置信 | 99% 置信 |
+|---:|---:|---:|---:|
+| 5% | 45 | 59 | 90 |
+| 2% | 114 | 149 | 228 |
+| 1% | 230 | 299 | 459 |
+| 0.5% | 460 | 598 | 919 |
+| 0.1% | 2302 | 2995 | 4603 |
+
+- 给出总段落数时自动做有限总体校正（如 4000 段、1%、95% → 288 段）。
+- 已复核若干段时，用 `--reviewed N --observed K` 计算当前上界与还差多少段。
+- 这给出的是**错误率上界**，不是“绝对无遗漏”的证明；前提是随机抽样、独立复核、能发现被抽段落的错误。
+
+### 选全量还是抽样
+
+两种模式都先做**全量自动结构检查**（术语、标点、脚注/图数量、数字、TODO），区别只在语义复核的覆盖：
+
+```powershell
+python scripts/qa.py --project . --mode full       # 全书每段都生成复核任务
+python scripts/qa.py --project . --mode sample      # 按样本量抽样
+python scripts/qa.py --project . --mode structural  # 只做自动检查
+python scripts/qa.py --project . --mode sample --save   # 记住选择
+```
+
+- `full`：任务写入 `notes/qa/full-plan.json`，不直接刷屏
+- `sample`：自动读取 `sample_size.py` 的样本量，分轮写入 `notes/audit/round-*.json`
+- 输出带粗略 token 估算：本次复核 vs 全书复核，以及节省比例
+- `--save` 把 `qa_mode` 写进 `project.json`，之后直接 `qa.py --project .` 即沿用
+
+## 思维阁：译者文风
+
+```powershell
+python scripts/style.py --list
+python scripts/style.py --show academic-faithful
+python scripts/style.py --apply plain-modern --project projects/my-book
+```
+
+档位是“可执行的风格约束”，不是模仿某位译者：
+
+| id | 名称 | 状态 | 适用 |
+|---|---|---|---|
+| `academic-faithful` | 学术忠实体 | stable | 学术专著、理论文本（默认） |
+| `plain-modern` | 现代平实体 | stable | 普及读物、报告 |
+| `literary-fluent` | 文学流畅体 | experimental | 随笔、小说、文学引文 |
+| `classical-concise` | 古典凝练体 | experimental | 序跋、题词、史料引文 |
+
+`--apply` 写入 `notes/style.selected.md` 与 `project.json` 的 `style_id`；项目特有的 `notes/style.md` 仍然优先。详见 `styles/README.md`。
+
+> 思维阁目前为实验性功能，风格描述均为本项目自写，不复制任何受版权保护的译文。
 
 ## 目录结构
 
@@ -430,27 +472,6 @@ project/
 ├─ build/                    编译中间文件
 └─ dist/                     最终 PDF
 ```
-
-## 标准流程
-
-| 阶段 | 名称 | 产出 | 质量门 |
-|---|---|---|---|
-| 0 | 立项与原文抽取 | `project.json`、`source/` | 章节/图/脚注数量核对 |
-| 1 | 通读与背景卷宗 | `notes/context.md`、逐章摘要 | G1 全局理解 |
-| 2 | 术语提取与定名 | `glossary/terms.csv` v1 | G2 术语冻结 |
-| 3 | 试译校准 | 1000–2000 字样章、风格表 | G3 风格确认 |
-| 4 | 分章初译 | `chapters/*.tex` | 每章自检 |
-| 5 | 双语审校 | 审校记录、修订稿 | G4 准确性 |
-| 6 | 单语润色 | 定稿 | G5 可读性 |
-| 7 | 排版与终检 | PDF 校样 | G6 交付 |
-
-三条铁律：
-
-1. **术语表是法律。** 已定名术语不得临时发挥；新术语先入表再使用。
-2. **原文是唯一依据。** 不遗漏、不增写、不“顺”掉信息；歧义保留并在译者注中说明。
-3. **注释和配图是正文的一部分。** 原文脚注、图注、表格、题词、献词都必须落地，数量可自动核对。
-
-详见 [`docs/01-工作流.md`](docs/01-工作流.md)、[`docs/02-翻译规范.md`](docs/02-翻译规范.md)、[`docs/03-质检清单.md`](docs/03-质检清单.md)、[`docs/04-排版规范.md`](docs/04-排版规范.md)、[`docs/08-体量估算.md`](docs/08-体量估算.md)。
 
 ## 与同类项目的区别
 
