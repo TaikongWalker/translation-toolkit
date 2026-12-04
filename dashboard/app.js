@@ -681,9 +681,9 @@
       .join("");
     return `
       <div class="report-grid">
-        <div class="report-card"><span>总耗时</span><strong>${timeline.span_hours === null || timeline.span_hours === undefined ? "—" : `${timeline.span_hours} 小时`}</strong><small>${escapeHTML(timeline.first || "—")} → ${escapeHTML(timeline.last || "—")}</small></div>
+        <div class="report-card"><span>项目墙钟</span><strong>${timeline.span_hours === null || timeline.span_hours === undefined ? "—" : `${timeline.span_hours} 小时`}</strong><small>最长连续段 ${timeline.session_hours === null || timeline.session_hours === undefined ? "—" : `${timeline.session_hours} 小时`}；不累加并行 agent</small></div>
         <div class="report-card"><span>翻译句数</span><strong>${fmtInt(scale.sentences)}</strong><small>${fmtInt(scale.paragraphs)} 段 / ${fmtInt(scale.cjk)} 字</small></div>
-        <div class="report-card"><span>审阅时间</span><strong>${timeline.review_span_hours === null || timeline.review_span_hours === undefined ? "—" : `${timeline.review_span_hours} 小时`}</strong><small>${fmtInt(timeline.review_commits)} 次审校相关提交</small></div>
+        <div class="report-card"><span>审阅时间</span><strong>${timeline.review_session_hours === null || timeline.review_session_hours === undefined ? "—" : `${timeline.review_session_hours} 小时`}</strong><small>最长连续段；总跨度 ${timeline.review_span_hours === null || timeline.review_span_hours === undefined ? "—" : `${timeline.review_span_hours} 小时`} · ${fmtInt(timeline.review_commits)} 次提交</small></div>
         <div class="report-card"><span>抽样占比</span><strong>${sampling ? fmtPct(sampling.ratio) : "—"}</strong><small>${sampling ? `${fmtInt(sampling.sampled)} / ${fmtInt(sampling.total)} 段` : "暂无抽样记录"}</small></div>
         <div class="report-card"><span>预估成本</span><strong>${cost === null ? "—" : fmtMoney(cost)}</strong><small>${cost === null ? "在成本页填入单价后显示" : `输入 ${fmtInt(tokens.input)} / 输出 ${fmtInt(tokens.output)} token`}</small></div>
         <div class="report-card"><span>译注</span><strong>${fmtInt(scale.notes)}</strong><small>${density === null ? "—" : `约 ${density.toFixed(2)} 条/千字`}</small></div>
@@ -716,7 +716,7 @@
         </section>
       </div>
 
-      <div class="note">总耗时与审阅时间按 Git 提交记录估算；成本按当前看板单价与 token 估算，不含重试、人工时间与事实核查。抽样占比按最近一次 <code>notes/audit/sample-*.json</code> 计算。</div>
+      <div class="note">项目墙钟与审阅时间按 Git 提交记录估算：主数值是最长连续段（间隔超过 30 分钟即分段），不累加并行 agent 的工时；总跨度只作参考。成本按当前看板单价与 token 估算，不含重试、人工时间与事实核查。抽样占比按最近一次 <code>notes/audit/sample-*.json</code> 计算。</div>
 
       <section class="panel">
         <div class="panel-head"><h2>导出成书</h2><span class="hint">Pandoc · 成品/&lt;slug&gt;/</span></div>

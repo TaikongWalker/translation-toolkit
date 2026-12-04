@@ -515,6 +515,22 @@ def build_project(project: Path) -> dict:
     }
 
 
+def longest_session(entries, gap_minutes: int = 30) -> float | None:
+    """把提交时间按间隔聚类，返回最长连续段（小时），不累加并行任务。"""
+    if not entries:
+        return None
+    stamps = sorted(stamp for stamp, _ in entries)
+    start = prev = stamps[0]
+    best = 0.0
+    for stamp in stamps[1:]:
+        if (stamp - prev).total_seconds() > gap_minutes * 60:
+            best = max(best, (prev - start).total_seconds())
+            start = stamp
+        prev = stamp
+    best = max(best, (prev - start).total_seconds())
+    return round(best / 3600, 1)
+
+
 def build_report(project: Path) -> dict:
     """项目整体报告：规模、进度、审校、抽样、时间线、token 估算。"""
     rows = progress_rows(project)
@@ -566,8 +582,9 @@ def build_report(project: Path) -> dict:
         }
 
     timeline = {"first": None, "last": None, "span_hours": None, "commits": None,
+                "session_hours": None,
                 "review_first": None, "review_last": None, "review_span_hours": None,
-                "review_commits": None}
+                "review_session_hours": None, "review_commits": None}
     try:
         proc = subprocess.run(
             ["git", "log", "--format=%aI|%s"],
@@ -590,6 +607,7 @@ def build_report(project: Path) -> dict:
                     "first": first.isoformat(timespec="minutes"),
                     "last": last.isoformat(timespec="minutes"),
                     "span_hours": round((last - first).total_seconds() / 3600, 1),
+                    "session_hours": longest_session(entries),
                     "commits": len(entries),
                 })
                 review_entries = [
@@ -602,6 +620,7 @@ def build_report(project: Path) -> dict:
                         "review_first": rfirst.isoformat(timespec="minutes"),
                         "review_last": rlast.isoformat(timespec="minutes"),
                         "review_span_hours": round((rlast - rfirst).total_seconds() / 3600, 1),
+                        "review_session_hours": longest_session(review_entries),
                         "review_commits": len(review_entries),
                     })
     except Exception:

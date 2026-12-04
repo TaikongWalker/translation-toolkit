@@ -1,6 +1,6 @@
 {
   "name": "translation-toolkit",
-  "version": "0.14.4",
+  "version": "0.14.5",
   "description": "Agent-facing contract for the translation toolkit. Human docs live in docs/; this file is the machine-readable index.",
   "entrypoints": {
     "status": {
