@@ -18,6 +18,7 @@ import csv
 import json
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -514,6 +515,128 @@ def build_project(project: Path) -> dict:
     }
 
 
+def build_report(project: Path) -> dict:
+    """项目整体报告：规模、进度、审校、抽样、时间线、token 估算。"""
+    rows = progress_rows(project)
+    statuses = [(row.get("status") or "").strip() or "未译" for row in rows]
+    counts = Counter(statuses)
+
+    paragraphs = 0
+    sentences = 0
+    notes = 0
+    cjk = 0
+    for tex in sorted((project / "chapters").glob("*.tex")):
+        text = read_text(tex)
+        cjk += cjk_count(text)
+        notes += len(re.findall(r"\\zhu\s*\{", text))
+        sentences += len(re.findall(r"[。！？；]", text))
+        if align_mod is not None:
+            try:
+                paragraphs += len(align_mod.split_target(text))
+            except Exception:
+                paragraphs += len([b for b in re.split(r"\n\s*\n", text) if b.strip()])
+        else:
+            paragraphs += len([b for b in re.split(r"\n\s*\n", text) if b.strip()])
+
+    total_words = sum(as_int(row.get("source_words")) for row in rows) or None
+    if total_words is None:
+        manifest = project / "source" / "manifest.csv"
+        if manifest.exists():
+            with manifest.open(encoding="utf-8-sig", newline="") as fh:
+                total_words = sum(as_int(row.get("words")) for row in csv.DictReader(fh))
+
+    review = None
+    if review_mod is not None:
+        try:
+            review = review_mod.scan_project(project)
+        except Exception:
+            review = None
+
+    sampling = None
+    samples = sorted((project / "notes" / "audit").glob("sample-*.json"))
+    if samples:
+        data = load_json(samples[-1], {})
+        sampled = as_int(data.get("sampled_paragraphs"))
+        sampling = {
+            "date": data.get("date") or samples[-1].stem.replace("sample-", ""),
+            "sampled": sampled,
+            "total": paragraphs,
+            "ratio": round(sampled / paragraphs, 4) if paragraphs else None,
+            "units": as_int(data.get("units")),
+        }
+
+    timeline = {"first": None, "last": None, "span_hours": None, "commits": None,
+                "review_first": None, "review_last": None, "review_span_hours": None,
+                "review_commits": None}
+    try:
+        proc = subprocess.run(
+            ["git", "log", "--format=%aI|%s"],
+            cwd=project, capture_output=True, text=True, timeout=10,
+        )
+        if proc.returncode == 0:
+            entries = []
+            for line in proc.stdout.splitlines():
+                if "|" not in line:
+                    continue
+                stamp, subject = line.split("|", 1)
+                try:
+                    entries.append((datetime.fromisoformat(stamp), subject))
+                except ValueError:
+                    continue
+            if entries:
+                entries.sort(key=lambda item: item[0])
+                first, last = entries[0][0], entries[-1][0]
+                timeline.update({
+                    "first": first.isoformat(timespec="minutes"),
+                    "last": last.isoformat(timespec="minutes"),
+                    "span_hours": round((last - first).total_seconds() / 3600, 1),
+                    "commits": len(entries),
+                })
+                review_entries = [
+                    item for item in entries
+                    if re.search(r"审校|润色|采用|译注|review|校对", item[1])
+                ]
+                if review_entries:
+                    rfirst, rlast = review_entries[0][0], review_entries[-1][0]
+                    timeline.update({
+                        "review_first": rfirst.isoformat(timespec="minutes"),
+                        "review_last": rlast.isoformat(timespec="minutes"),
+                        "review_span_hours": round((rlast - rfirst).total_seconds() / 3600, 1),
+                        "review_commits": len(review_entries),
+                    })
+    except Exception:
+        pass
+
+    tokens = {
+        "input": round((total_words or 0) * 1.4),
+        "output": round(cjk * 1.5),
+    }
+
+    pdf_count, _ = pdf_pages(project)
+    return {
+        "ok": True,
+        "project": project.name,
+        "pdf_pages": pdf_count,
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "scale": {
+            "units": len(rows),
+            "words": total_words,
+            "cjk": cjk,
+            "paragraphs": paragraphs,
+            "sentences": sentences,
+            "notes": notes,
+        },
+        "progress": {
+            "counts": dict(counts),
+            "translated": sum(1 for s in statuses if s and s not in NOT_STARTED),
+        },
+        "review": review["totals"] if review else None,
+        "sampling": sampling,
+        "timeline": timeline,
+        "tokens": tokens,
+    }
+
+
 def empty_project(project: Path, error: Exception) -> dict:
     return {
         "slug": project.name,
@@ -842,6 +965,19 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 project = resolve_project(self.workspace, slug)
                 resolve_unit(unit, project)
                 self.send_json(200, build_alignment(project, unit))
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/report":
+            try:
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                project = resolve_project(self.workspace, slug)
+                self.send_json(200, build_report(project))
             except FileNotFoundError as exc:
                 self.send_json(404, {"error": str(exc)})
             except ValueError as exc:

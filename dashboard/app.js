@@ -446,6 +446,7 @@
         <button class="tab" type="button" data-tab="review">审校${reviewTotals?.rows ? `<span class="tab-badge${reviewTotals.blocking ? " alert" : ""}">${fmtInt(reviewTotals.rows)}</span>` : ""}</button>
         <button class="tab" type="button" data-tab="cost">成本与工时</button>
         <button class="tab" type="button" data-tab="data">数据</button>
+        <button class="tab" type="button" data-tab="report">整体报告</button>
       </nav>
 
       <div class="tab-panel" data-panel="units">
@@ -578,6 +579,10 @@
             <div><span>剩余词数</span><strong>${fmtInt(project.remaining_words)}</strong></div>
           </div>
         </section>
+      </div>
+
+      <div class="tab-panel" data-panel="report" hidden>
+        <div id="report-content" class="detail-empty">正在载入报告…</div>
       </div>`;
 
     const statusSelect = $("#unit-status");
@@ -630,12 +635,83 @@
       const target = allowed.has(name) ? name : "units";
       tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === target));
       panels.forEach((panel) => { panel.hidden = panel.dataset.panel !== target; });
+      if (target === "report") loadReport(project);
       if (updateHash) {
         history.replaceState(null, "", `#/project/${encodeURIComponent(project.slug)}/${target}`);
       }
     };
     tabs.forEach((tab) => tab.addEventListener("click", () => activate(tab.dataset.tab, true)));
     activate(initialTab, false);
+  }
+
+  async function loadReport(project) {
+    const box = $("#report-content");
+    if (!box || box.dataset.loaded === "1") return;
+    try {
+      const data = await fetchJSON(`/api/report?project=${encodeURIComponent(project.slug)}`);
+      box.dataset.loaded = "1";
+      box.className = "report";
+      box.innerHTML = renderReport(data);
+    } catch (error) {
+      box.textContent = `报告读取失败：${error.message}`;
+    }
+  }
+
+  function renderReport(data) {
+    const scale = data.scale || {};
+    const timeline = data.timeline || {};
+    const sampling = data.sampling;
+    const review = data.review || {};
+    const counts = data.progress?.counts || {};
+    const tokens = data.tokens || {};
+    const priceIn = numOrNull(state.prices.priceIn);
+    const priceOut = numOrNull(state.prices.priceOut);
+    const cost = priceIn !== null && priceOut !== null
+      ? (tokens.input / 1_000_000) * priceIn + (tokens.output / 1_000_000) * priceOut
+      : null;
+    const density = scale.cjk ? (scale.notes / scale.cjk * 1000) : null;
+    const statusLine = Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([status, count]) => `<span class="badge ${statusClass(status)}">${escapeHTML(status)} ${count}</span>`)
+      .join("");
+    return `
+      <div class="report-grid">
+        <div class="report-card"><span>总耗时</span><strong>${timeline.span_hours === null || timeline.span_hours === undefined ? "—" : `${timeline.span_hours} 小时`}</strong><small>${escapeHTML(timeline.first || "—")} → ${escapeHTML(timeline.last || "—")}</small></div>
+        <div class="report-card"><span>翻译句数</span><strong>${fmtInt(scale.sentences)}</strong><small>${fmtInt(scale.paragraphs)} 段 / ${fmtInt(scale.cjk)} 字</small></div>
+        <div class="report-card"><span>审阅时间</span><strong>${timeline.review_span_hours === null || timeline.review_span_hours === undefined ? "—" : `${timeline.review_span_hours} 小时`}</strong><small>${fmtInt(timeline.review_commits)} 次审校相关提交</small></div>
+        <div class="report-card"><span>抽样占比</span><strong>${sampling ? fmtPct(sampling.ratio) : "—"}</strong><small>${sampling ? `${fmtInt(sampling.sampled)} / ${fmtInt(sampling.total)} 段` : "暂无抽样记录"}</small></div>
+        <div class="report-card"><span>预估成本</span><strong>${cost === null ? "—" : fmtMoney(cost)}</strong><small>${cost === null ? "在成本页填入单价后显示" : `输入 ${fmtInt(tokens.input)} / 输出 ${fmtInt(tokens.output)} token`}</small></div>
+        <div class="report-card"><span>译注</span><strong>${fmtInt(scale.notes)}</strong><small>${density === null ? "—" : `约 ${density.toFixed(2)} 条/千字`}</small></div>
+      </div>
+
+      <div class="report-columns">
+        <section class="panel">
+          <div class="panel-head"><h2>规模</h2><span class="hint">${fmtInt(scale.units)} 个单元</span></div>
+          <div class="data-list">
+            <div><span>原文词数</span><strong>${fmtInt(scale.words)}</strong></div>
+            <div><span>译文汉字</span><strong>${fmtInt(scale.cjk)}</strong></div>
+            <div><span>段落</span><strong>${fmtInt(scale.paragraphs)}</strong></div>
+            <div><span>句子</span><strong>${fmtInt(scale.sentences)}</strong></div>
+            <div><span>译注</span><strong>${fmtInt(scale.notes)}</strong></div>
+            <div><span>PDF</span><strong>${data.pdf_pages ? `${data.pdf_pages} 页` : "—"}</strong></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>进度与质量</h2></div>
+          <div class="status-line">${statusLine || '<span class="badge empty">暂无数据</span>'}</div>
+          <div class="data-list">
+            <div><span>审校报告</span><strong>${fmtInt(review.units)} 个单元 / ${fmtInt(review.rows)} 条未结</strong></div>
+            <div><span>阻断</span><strong>${fmtInt(review.blocking)}</strong></div>
+            <div><span>重要</span><strong>${fmtInt(review.major)}</strong></div>
+            <div><span>次要</span><strong>${fmtInt(review.minor)}</strong></div>
+            <div><span>抽样日期</span><strong>${escapeHTML(sampling?.date || "—")}</strong></div>
+            <div><span>成本口径</span><strong>按当前单价估算</strong></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="note">总耗时与审阅时间按 Git 提交记录估算；成本按当前看板单价与 token 估算，不含重试、人工时间与事实核查。抽样占比按最近一次 <code>notes/audit/sample-*.json</code> 计算。</div>`;
   }
 
   function updateUnitRows(project) {

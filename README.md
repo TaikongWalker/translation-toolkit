@@ -35,6 +35,7 @@
 - 自动核对脚注数、图数、节数、TODO 残留、标点与数字
 - 开译前按字数与章节估算任务数、agent 数、并发轮次与工时（`scripts/estimate.py`）
 - 段落级对照阅读：原文/译文双栏、句级高亮、段落保存与 tex/md/txt 导出（`scripts/align.py` + 看板）
+- 项目整体报告：总耗时、句子数、译注数、抽样占比、token 与成本估算（看板“整体报告”标签）
 - 把原文参考文献与索引转换为 LaTeX 并纳入成书
 - 项目模板 + 脚手架，几分钟内开始一本新书
 - **Agent native**：每个阶段都有 `--json` 命令、稳定退出码与机器契约（`AGENTS.md`、`agent/capabilities.json`）

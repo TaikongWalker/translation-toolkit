@@ -744,6 +744,63 @@ tbody tr[data-slug]:hover {
   font-size: 12px;
 }
 
+/* 整体报告 */
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.report-card {
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.report-card span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-card strong {
+  display: block;
+  margin: 6px 0 2px;
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-card small {
+  color: var(--muted);
+  font-size: 11px;
+  word-break: break-word;
+}
+
+.report-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .report-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .report-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .report-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* 对照阅读 */
 .btn-small {
   padding: 2px 9px;
