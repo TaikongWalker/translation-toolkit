@@ -668,6 +668,230 @@ tbody tr[data-slug]:hover {
   text-overflow: ellipsis;
 }
 
+/* 对照阅读 */
+.btn-small {
+  padding: 2px 9px;
+  font-size: 12px;
+}
+
+.btn.primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.btn.primary:hover {
+  background: #274c42;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cmp-export-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cmp-export-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cmp-export-row select,
+.cmp-export-row input {
+  padding: 6px 9px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.cmp-export-path {
+  flex: 1;
+  min-width: 240px;
+}
+
+.cmp-export-path input {
+  width: 100%;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.cmp-status {
+  min-height: 20px;
+  margin: 4px 0 10px;
+}
+
+.cmp-status.ok {
+  color: var(--green);
+}
+
+.cmp-status.error {
+  color: #9a3b2f;
+}
+
+.cmp-status.busy {
+  color: var(--amber);
+}
+
+.compare-head,
+.cmp-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.compare-head {
+  position: sticky;
+  top: 57px;
+  z-index: 10;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.compare-head span {
+  padding: 0 16px;
+}
+
+.compare-body {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.cmp-row {
+  border-bottom: 1px solid var(--line);
+}
+
+.cmp-row:last-child {
+  border-bottom: 0;
+}
+
+.cmp-num {
+  padding: 14px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+}
+
+.cmp-cell {
+  padding: 14px 16px 16px;
+  min-width: 0;
+}
+
+.cmp-src {
+  color: #3d3d38;
+  border-right: 1px solid var(--line);
+}
+
+.cmp-tgt {
+  position: relative;
+}
+
+.cmp-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.cmp-row:hover .cmp-actions,
+.cmp-actions:focus-within {
+  opacity: 1;
+}
+
+.cmp-sent {
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background 0.1s ease;
+}
+
+.cmp-sent:hover {
+  background: var(--blue-soft);
+}
+
+.cmp-sent.hl {
+  background: #f6e3a1;
+  box-shadow: 0 0 0 2px #f6e3a1;
+}
+
+.cmp-sent.active {
+  background: var(--blue-soft);
+  box-shadow: 0 0 0 2px var(--blue-soft);
+}
+
+.cmp-flag {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  padding: 1px 6px;
+  color: var(--amber);
+  font-size: 11px;
+  background: var(--amber-soft);
+  border-radius: 2px;
+}
+
+.cmp-editor {
+  width: 100%;
+  min-height: 180px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+  background: #fffdf6;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+
+.cmp-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .compare-head {
+    display: none;
+  }
+
+  .cmp-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+
+  .cmp-num {
+    grid-row: span 2;
+    padding-top: 16px;
+  }
+
+  .cmp-src {
+    border-right: 0;
+    border-bottom: 1px dashed var(--line);
+  }
+
+  .cmp-tgt {
+    grid-column: 2;
+  }
+
+  .cmp-actions {
+    opacity: 1;
+  }
+}
+
 @media (max-width: 1280px) {
   .hide-lg {
     display: none;

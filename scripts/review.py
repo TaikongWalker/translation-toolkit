@@ -43,6 +43,8 @@ def parse_report(path: Path) -> dict:
     severity_index = None
     counts = Counter()
     rows = 0
+    resolved = 0
+    total_rows = 0
 
     for line in text.splitlines():
         stripped = line.strip()
@@ -61,6 +63,10 @@ def parse_report(path: Path) -> dict:
         value = cells[severity_index]
         matched = next((s for s in SEVERITIES if s in value), None)
         if matched:
+            total_rows += 1
+            if any(marker in value for marker in ("已修", "已修复", "fixed", "resolved")):
+                resolved += 1
+                continue
             counts[matched] += 1
             rows += 1
 
@@ -68,10 +74,12 @@ def parse_report(path: Path) -> dict:
         "unit": path.stem,
         "file": str(path),
         "rows": rows,
+        "total_rows": total_rows,
+        "resolved": resolved,
         "blocking": counts["阻断"],
         "major": counts["重要"],
         "minor": counts["次要"],
-        "ok": counts["阻断"] == 0 and rows > 0,
+        "ok": counts["阻断"] == 0 and total_rows > 0,
     }
 
 
@@ -87,6 +95,8 @@ def scan_project(project: Path) -> dict:
         "units": len(units),
         "reports": len(units),
         "rows": sum(u["rows"] for u in units),
+        "total_rows": sum(u["total_rows"] for u in units),
+        "resolved": sum(u["resolved"] for u in units),
         "blocking": sum(u["blocking"] for u in units),
         "major": sum(u["major"] for u in units),
         "minor": sum(u["minor"] for u in units),
@@ -95,7 +105,7 @@ def scan_project(project: Path) -> dict:
     return {"ok": totals["ok"], "directory": str(directory), "totals": totals, "units": units}
 
 
-def apply_status(project: Path, unit: str, force: bool) -> dict:
+def apply_status(project: Path, unit: str, force: bool, target_status: str = "审校") -> dict:
     report = project / "notes" / "reviews" / f"{unit}.md"
     if not report.exists():
         return {"ok": False, "error": f"没有审校报告：{report}"}
@@ -124,7 +134,7 @@ def apply_status(project: Path, unit: str, force: bool) -> dict:
     if target is None:
         return {"ok": False, "error": f"progress.csv 里没有单元 {unit}"}
 
-    target["status"] = "审校"
+    target["status"] = target_status
     target["updated"] = date.today().isoformat()
     note = f"审校完成：阻断 {parsed['blocking']} / 重要 {parsed['major']} / 次要 {parsed['minor']}"
     target["notes"] = (target.get("notes") or "").strip()
@@ -135,7 +145,7 @@ def apply_status(project: Path, unit: str, force: bool) -> dict:
         writer.writeheader()
         writer.writerows(rows)
 
-    return {"ok": True, "unit": unit, "status": "审校", "report": parsed}
+    return {"ok": True, "unit": unit, "status": target_status, "report": parsed}
 
 
 def main() -> int:
@@ -150,6 +160,8 @@ def main() -> int:
     apply_cmd.add_argument("--project", "-p", default=".")
     apply_cmd.add_argument("--unit", required=True)
     apply_cmd.add_argument("--force", action="store_true", help="即使有阻断也推进")
+    apply_cmd.add_argument("--to", choices=["审校", "润色"], default="审校",
+                           help="推进到的状态，默认审校")
     apply_cmd.add_argument("--json", action="store_true")
 
     args = parser.parse_args()
@@ -168,11 +180,11 @@ def main() -> int:
                       f"重要 {unit['major']:>2}  次要 {unit['minor']:>2}")
         return 0 if result["totals"]["units"] else 1
 
-    result = apply_status(project, args.unit, args.force)
+    result = apply_status(project, args.unit, args.force, args.to)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
     elif result["ok"]:
-        print(f"[review] {args.unit} → 审校；报告问题数 {result['report']['rows']}")
+        print(f"[review] {args.unit} → {result['status']}；报告问题数 {result['report']['rows']}")
     else:
         print(f"[错误] {result['error']}")
     return 0 if result["ok"] else 1

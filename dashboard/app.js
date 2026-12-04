@@ -16,6 +16,7 @@
     pricing: null,
     pricingError: null,
     selectedModel: null,
+    compare: null,
     prices: {
       priceIn: "",
       priceOut: "",
@@ -212,7 +213,7 @@
     const title = empty ? "这个工作区还没有项目" : "连接你的翻译工作区";
     const lead = empty
       ? "目录存在，但没有发现可识别的项目。"
-      : "看板是只读的。它扫描工作区里的 projects/ 目录，不修改任何文件。";
+      : "概览只读；对照页的段落编辑与导出只写入项目目录。";
 
     $("#app").innerHTML = `
       <section class="welcome">
@@ -547,7 +548,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>单元</th><th class="num">原文词数</th><th>状态</th><th class="num">已译汉字</th><th class="num">任务</th><th class="num">预计工时</th><th>进度</th></tr></thead>
+            <thead><tr><th>单元</th><th class="num">原文词数</th><th>状态</th><th class="num">已译汉字</th><th class="num">任务</th><th class="num">预计工时</th><th>进度</th><th>对照</th></tr></thead>
             <tbody id="unit-rows"></tbody>
           </table>
         </div>
@@ -607,7 +608,7 @@
     }
 
     if (units.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">暂无逐单元数据</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8"><div class="empty-state">暂无逐单元数据</div></td></tr>`;
       return;
     }
 
@@ -623,6 +624,7 @@
         <td class="num">${u.estimate_chunks === null || u.estimate_chunks === undefined ? "—" : fmtInt(u.estimate_chunks)}</td>
         <td class="num">${u.estimate_minutes === null || u.estimate_minutes === undefined ? "—" : `${Math.round(u.estimate_minutes)} 分`}</td>
         <td class="progress-cell">${progressLine(u.progress)}</td>
+        <td>${u.translated ? `<a class="btn btn-small" href="#/compare/${encodeURIComponent(project.slug)}/${encodeURIComponent(u.id)}">对照</a>` : "—"}</td>
       </tr>`).join("");
   }
 
@@ -814,6 +816,272 @@
       <span>预计 <strong>${fmtMoney(cost)}</strong></span>`;
   }
 
+  function formatSource(value) {
+    let html = escapeHTML(value);
+    html = html.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+    html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+    return html;
+  }
+
+  function compareUrl(slug, unit) {
+    return `/api/alignment?project=${encodeURIComponent(slug)}&unit=${encodeURIComponent(unit)}`;
+  }
+
+  function targetSentenceHtml(paragraph) {
+    return (paragraph.target_sentences_display || []).map((sentence, index) => `
+      <span class="cmp-sent tgt" data-side="tgt" data-pid="${paragraph.id}" data-idx="${index}">${escapeHTML(sentence)}</span>`).join("");
+  }
+
+  function sourceSentenceHtml(paragraph) {
+    return (paragraph.source_sentences_display || []).map((sentence, index) => `
+      <span class="cmp-sent src" data-side="src" data-pid="${paragraph.id}" data-idx="${index}">${formatSource(sentence)}</span>`).join("");
+  }
+
+  function compareRow(paragraph, index) {
+    const mismatch = (paragraph.source_sentences || []).length !== (paragraph.target_sentences || []).length;
+    return `
+      <section class="cmp-row" data-pid="${paragraph.id}">
+        <div class="cmp-num">${index + 1}</div>
+        <div class="cmp-cell cmp-src">${sourceSentenceHtml(paragraph)}</div>
+        <div class="cmp-cell cmp-tgt">
+          <div class="cmp-actions"><button class="btn btn-small" type="button" data-edit="${paragraph.id}">编辑</button></div>
+          <div class="cmp-text" data-text="${paragraph.id}">${targetSentenceHtml(paragraph)}</div>
+          ${mismatch ? `<div class="cmp-flag" title="中英句数不一致，句级对应按比例生成">比例对齐</div>` : ""}
+        </div>
+      </section>`;
+  }
+
+  function setCompareStatus(message, tone = "") {
+    const el = $("#cmp-status");
+    if (!el) return;
+    el.textContent = message;
+    el.className = `note cmp-status ${tone}`.trim();
+  }
+
+  async function renderCompare(slug, unit) {
+    const project = state.data?.projects?.find((p) => p.slug === slug);
+    if (!project) {
+      $("#app").innerHTML = `
+        <section class="welcome">
+          <h1>未找到项目</h1>
+          <p>没有名为 <code>${escapeHTML(slug)}</code> 的项目。</p>
+          <div class="actions"><a class="btn" href="#/">返回总览</a></div>
+        </section>`;
+      return;
+    }
+    $("#app").innerHTML = `<section class="welcome"><h1>正在载入对照…</h1><p>${escapeHTML(unit)}</p></section>`;
+    try {
+      const data = await fetchJSON(compareUrl(slug, unit));
+      state.compare = { project, slug, unit, data, exportPath: `exports/${unit}.tex` };
+      renderComparePage();
+    } catch (error) {
+      $("#app").innerHTML = `
+        <section class="welcome">
+          <h1>对照数据读取失败</h1>
+          <p>${escapeHTML(error.message)}</p>
+          <p>请确认 <code>source/${escapeHTML(unit)}.md</code> 与 <code>chapters/${escapeHTML(unit)}.tex</code> 都存在，且段落数一致。</p>
+          <div class="actions"><a class="btn" href="#/project/${encodeURIComponent(slug)}">返回项目</a></div>
+        </section>`;
+    }
+  }
+
+  function renderComparePage() {
+    const { project, slug, unit, data } = state.compare;
+    const stats = data.stats || {};
+    $("#app").innerHTML = `
+      <div class="detail-head">
+        <div>
+          <a class="back" href="#/project/${encodeURIComponent(slug)}">← 返回项目</a>
+          <h1>${escapeHTML(unit)} · 对照阅读</h1>
+          <div class="sub">
+            ${escapeHTML(project.title)} ·
+            ${fmtInt(stats.paragraphs)} 段 ·
+            句数不一致 ${fmtInt(stats.sentence_mismatch_paragraphs)} 段
+          </div>
+        </div>
+        <div class="meta-text">点中文句高亮对应英文；编辑只改当前段</div>
+      </div>
+
+      <section class="panel cmp-export">
+        <div class="panel-head"><h2>导出</h2><span class="hint">写入项目目录</span></div>
+        <div class="cmp-export-row">
+          <label>格式
+            <select id="export-format">
+              <option value="tex">TeX</option>
+              <option value="md">Markdown</option>
+              <option value="txt">纯文本</option>
+            </select>
+          </label>
+          <label class="cmp-export-path">路径
+            <input id="export-path" type="text" value="${escapeHTML(state.compare.exportPath)}" spellcheck="false">
+          </label>
+          <button class="btn primary" type="button" id="export-run">导出</button>
+          <span class="note" id="export-result"></span>
+        </div>
+      </section>
+
+      <div id="cmp-status" class="note cmp-status" role="status"></div>
+
+      <div class="compare-head" aria-hidden="true">
+        <span>#</span><span>原文</span><span>译文</span>
+      </div>
+      <section id="compare-body" class="compare-body">
+        ${(data.paragraphs || []).map(compareRow).join("")}
+      </section>`;
+
+    $("#export-format").addEventListener("change", (event) => {
+      const format = event.target.value;
+      state.compare.exportPath = `exports/${unit}.${format}`;
+      $("#export-path").value = state.compare.exportPath;
+    });
+    $("#export-path").addEventListener("input", (event) => {
+      state.compare.exportPath = event.target.value;
+    });
+    $("#export-run").addEventListener("click", exportComparison);
+    $("#compare-body").addEventListener("click", onCompareClick);
+    $("#compare-body").addEventListener("keydown", onCompareKeydown);
+  }
+
+  function onCompareClick(event) {
+    const editButton = event.target.closest("[data-edit]");
+    if (editButton) {
+      startCompareEdit(editButton.dataset.edit);
+      return;
+    }
+    const saveButton = event.target.closest("[data-save]");
+    if (saveButton) {
+      saveCompareParagraph(saveButton.dataset.save);
+      return;
+    }
+    const cancelButton = event.target.closest("[data-cancel]");
+    if (cancelButton) {
+      cancelCompareEdit(cancelButton.dataset.cancel);
+      return;
+    }
+    const sentence = event.target.closest(".cmp-sent");
+    if (sentence) highlightCompareSentence(sentence);
+  }
+
+  function onCompareKeydown(event) {
+    const textarea = event.target.closest("textarea[data-editor]");
+    if (!textarea) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      cancelCompareEdit(textarea.dataset.editor);
+    } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      saveCompareParagraph(textarea.dataset.editor);
+    }
+  }
+
+  function highlightCompareSentence(element) {
+    const { pid, side, idx } = element.dataset;
+    const paragraph = state.compare.data.paragraphs.find((p) => p.id === pid);
+    const row = element.closest(".cmp-row");
+    if (!paragraph || !row) return;
+    row.querySelectorAll(".cmp-sent.hl, .cmp-sent.active").forEach((el) => {
+      el.classList.remove("hl", "active");
+    });
+    element.classList.add("active");
+
+    const sourceIndexes = new Set();
+    const targetIndexes = new Set();
+    const map = paragraph.sentence_map || [];
+    if (side === "tgt") {
+      map.filter(([t]) => t === Number(idx)).forEach(([, s]) => sourceIndexes.add(s));
+      if (sourceIndexes.size === 0) {
+        (paragraph.source_sentences || []).forEach((_, i) => sourceIndexes.add(i));
+      }
+    } else {
+      map.filter(([, s]) => s === Number(idx)).forEach(([t]) => targetIndexes.add(t));
+      if (targetIndexes.size === 0) {
+        (paragraph.target_sentences || []).forEach((_, i) => targetIndexes.add(i));
+      }
+    }
+
+    row.querySelectorAll(".cmp-sent.src").forEach((el) => {
+      if (sourceIndexes.has(Number(el.dataset.idx))) el.classList.add("hl");
+    });
+    row.querySelectorAll(".cmp-sent.tgt").forEach((el) => {
+      if (targetIndexes.has(Number(el.dataset.idx))) el.classList.add("hl");
+    });
+
+    const mismatch = (paragraph.source_sentences || []).length !== (paragraph.target_sentences || []).length;
+    setCompareStatus(
+      mismatch
+        ? `第 ${Number(pid.slice(1))} 段中英句数不一致，按比例高亮，仅供参考。`
+        : `第 ${Number(pid.slice(1))} 段：已高亮对应句。`
+    );
+  }
+
+  function startCompareEdit(pid) {
+    const paragraph = state.compare.data.paragraphs.find((p) => p.id === pid);
+    const cell = document.querySelector(`[data-text="${pid}"]`);
+    if (!paragraph || !cell) return;
+    cell.innerHTML = `
+      <textarea class="cmp-editor" data-editor="${pid}" spellcheck="false">${escapeHTML(paragraph.target)}</textarea>
+      <div class="cmp-edit-actions">
+        <button class="btn btn-small primary" type="button" data-save="${pid}">保存</button>
+        <button class="btn btn-small" type="button" data-cancel="${pid}">取消</button>
+        <span class="note">Ctrl+Enter 保存</span>
+      </div>`;
+    cell.querySelector("textarea")?.focus();
+  }
+
+  function cancelCompareEdit(pid) {
+    const paragraph = state.compare.data.paragraphs.find((p) => p.id === pid);
+    const cell = document.querySelector(`[data-text="${pid}"]`);
+    if (paragraph && cell) cell.innerHTML = targetSentenceHtml(paragraph);
+  }
+
+  async function saveCompareParagraph(pid) {
+    const textarea = document.querySelector(`textarea[data-editor="${pid}"]`);
+    if (!textarea) return;
+    const { slug, unit } = state.compare;
+    setCompareStatus(`正在保存 ${pid}…`, "busy");
+    try {
+      const response = await fetch("/api/paragraph", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project: slug, unit, id: pid, target: textarea.value }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || `${response.status}`);
+      const data = await fetchJSON(compareUrl(slug, unit));
+      const scrollY = window.scrollY;
+      state.compare.data = data;
+      renderComparePage();
+      window.scrollTo(0, scrollY);
+      setCompareStatus(`已保存 ${pid}。`, "ok");
+    } catch (error) {
+      setCompareStatus(`保存失败：${error.message}`, "error");
+    }
+  }
+
+  async function exportComparison() {
+    const button = $("#export-run");
+    const result = $("#export-result");
+    const { slug, unit } = state.compare;
+    const format = $("#export-format").value;
+    const path = $("#export-path").value.trim();
+    if (button) button.disabled = true;
+    if (result) result.textContent = "导出中…";
+    try {
+      const response = await fetch("/api/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project: slug, unit, format, path: path || null }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || `${response.status}`);
+      if (result) result.innerHTML = `已写入 <code>${escapeHTML(body.path)}</code>（${fmtInt(body.bytes)} 字节）`;
+    } catch (error) {
+      if (result) result.textContent = `导出失败：${error.message}`;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   async function refresh() {
     const button = $("#refresh");
     if (button) {
@@ -841,6 +1109,12 @@
   function render() {
     updateChrome();
     const hash = location.hash.replace(/^#/, "") || "/";
+    const compareMatch = hash.match(/^\/compare\/([^/]+)\/([^/]+)$/);
+    if (compareMatch) {
+      renderCompare(decodeURIComponent(compareMatch[1]), decodeURIComponent(compareMatch[2]));
+      window.scrollTo({ top: 0 });
+      return;
+    }
     const match = hash.match(/^\/project\/(.+)$/);
     if (match) {
       renderDetail(decodeURIComponent(match[1]));

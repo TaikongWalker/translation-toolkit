@@ -7,7 +7,8 @@
     python scripts/dashboard_server.py --workspace . --port 8787
     python scripts/dashboard_server.py --workspace . --export dashboard/data.json
 
-只读：不修改任何项目文件。本地服务只绑定 127.0.0.1。
+默认只读；对照页的段落保存与导出会把改动写入项目目录，
+写入前备份到 notes/archive/。本地服务只绑定 127.0.0.1。
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import argparse
 import csv
 import json
 import re
+import shutil
 import sys
 import threading
 import webbrowser
@@ -23,6 +25,7 @@ from collections import Counter
 from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -41,6 +44,11 @@ try:
     import review as review_mod  # type: ignore
 except ImportError:
     review_mod = None
+
+try:
+    import align as align_mod  # type: ignore
+except ImportError:  # 旧版安装可能没有 align.py
+    align_mod = None
 
 ESTIMATE_DEFAULTS = {
     "budget": 6000,
@@ -613,14 +621,234 @@ def build_workspace_data(workspace: Path) -> dict:
     }
 
 
+UNIT_RE = re.compile(r"^(?:ch\d+(?:-\d+)?|conclusion)$", re.IGNORECASE)
+PROJECT_SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+ALLOWED_EXPORTS = {"tex", "md", "txt"}
+STRUCT = re.compile(r"^\\(?:chapter\*?|markboth|part|addcontentsline)\b")
+
+
+def resolve_project(workspace: Path, slug: str) -> Path:
+    slug = (slug or "").strip()
+    if not slug or not PROJECT_SLUG_RE.fullmatch(slug):
+        raise ValueError("项目名不合法")
+    root = (workspace / "projects").resolve()
+    project = (root / slug).resolve()
+    if project != root and root not in project.parents:
+        raise ValueError("项目路径越界")
+    if not project.is_dir():
+        raise FileNotFoundError(f"项目不存在：{slug}")
+    return project
+
+
+def resolve_unit(unit: str, project: Path, need_source: bool = True) -> tuple[Path, Path]:
+    unit = (unit or "").strip()
+    if not UNIT_RE.fullmatch(unit):
+        raise ValueError("单元名不合法")
+    source = project / "source" / f"{unit}.md"
+    target = project / "chapters" / f"{unit}.tex"
+    if need_source and not source.exists():
+        raise FileNotFoundError(f"找不到源文：{source.name}")
+    if not target.exists():
+        raise FileNotFoundError(f"找不到译文：chapters/{unit}.tex")
+    return source, target
+
+
+def tex_inline(text: str) -> str:
+    """把译文里的常见行内命令转成对照页可读文本。"""
+    def note(match: re.Match) -> str:
+        return "〔" + match.group(1) + "〕"
+
+    text = re.sub(r"\\zhu\s*\{([^{}]*)\}", note, text)
+    text = re.sub(r"\\(?:emph|textit|textbf|textsc|texttt)\s*\{([^{}]*)\}", r"\1", text)
+    text = text.replace("\\%", "%").replace("\\&", "&").replace("\\_", "_")
+    text = text.replace("\\#", "#").replace("\\$", "$")
+    text = re.sub(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?", "", text)
+    text = text.replace("{", "").replace("}", "")
+    text = text.replace("~", " ")
+    text = text.replace("---", "—").replace("--", "–")
+    return text
+
+
+def paragraph_spans(text: str) -> list[dict]:
+    """返回译文正文段落在原文件中的字符区间。
+
+    切分口径与 scripts/align.py 的 split_target 一致：按空行分块，
+    去掉 `\\chapter` / `\\markboth` / `\\part` 等结构行。
+    """
+    spans = []
+    start = 0
+    for match in re.finditer(r"\n[ \t\r]*\n", text):
+        spans.append((start, match.start()))
+        start = match.end()
+    spans.append((start, len(text)))
+
+    out = []
+    for block_start, block_end in spans:
+        first = None
+        last = None
+        for line in re.finditer(r"[^\n]*\n?", text[block_start:block_end]):
+            raw = line.group(0)
+            if not raw.strip():
+                continue
+            line_start = block_start + line.start()
+            if STRUCT.match(raw.strip()):
+                if first is not None:
+                    raise ValueError("结构行夹在段落中，无法安全编辑")
+                continue
+            if first is None:
+                first = line_start
+            last = block_start + line.end()
+        if first is None or last is None:
+            continue
+        body = text[first:last].rstrip()
+        out.append({"start": first, "end": first + len(body), "raw": body})
+    return out
+
+
+def build_alignment(project: Path, unit: str) -> dict:
+    if align_mod is None:
+        raise RuntimeError("缺少 scripts/align.py，无法生成对照数据")
+    data = align_mod.build_unit(project, unit)
+    out_dir = project / "notes" / "alignment"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{unit}.json").write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    for paragraph in data.get("paragraphs", []):
+        paragraph["target_display"] = tex_inline(paragraph.get("target", ""))
+        paragraph["target_sentences_display"] = [
+            tex_inline(sentence) for sentence in paragraph.get("target_sentences", [])
+        ]
+        paragraph["source_sentences_display"] = paragraph.get("source_sentences", [])
+    return data
+
+
+def save_paragraph(project: Path, unit: str, paragraph_id: str, new_text: str) -> dict:
+    match = re.fullmatch(r"p(\d{4,})", paragraph_id or "")
+    if not match:
+        raise ValueError("段落 ID 不合法")
+    index = int(match.group(1)) - 1
+    new_text = (new_text or "").strip()
+    if not new_text:
+        raise ValueError("段落不能为空")
+    if re.search(r"\n[ \t\r]*\n", new_text):
+        raise ValueError("段落内不能有空行；需要拆段请直接改 tex 文件")
+    if new_text.count("{") != new_text.count("}"):
+        raise ValueError("花括号不平衡，未保存")
+    if "\\zhu" in new_text and re.search(r"\\zhu\s*\{[^{}]*\{", new_text):
+        raise ValueError("译者注里不能再嵌套花括号")
+
+    _, target = resolve_unit(unit, project, need_source=False)
+    text = target.read_text(encoding="utf-8", errors="replace")
+    spans = paragraph_spans(text)
+    if not 0 <= index < len(spans):
+        raise ValueError(f"找不到段落 {paragraph_id}（共 {len(spans)} 段）")
+    span = spans[index]
+
+    backup_dir = project / "notes" / "archive"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    backup = backup_dir / f"{unit}-pre-compare.tex"
+    if not backup.exists():
+        shutil.copyfile(target, backup)
+
+    text = text[:span["start"]] + new_text + text[span["end"]:]
+    target.write_text(text, encoding="utf-8", newline="")
+    data = build_alignment(project, unit)
+    return {
+        "ok": True,
+        "unit": unit,
+        "stats": data["stats"],
+        "target_sha256": data["target_sha256"],
+    }
+
+
+def export_unit(project: Path, unit: str, fmt: str, rel_path: str | None) -> dict:
+    fmt = (fmt or "tex").lower()
+    if fmt not in ALLOWED_EXPORTS:
+        raise ValueError("导出格式只支持 tex / md / txt")
+    _, target = resolve_unit(unit, project, need_source=False)
+
+    if rel_path:
+        rel = Path(rel_path)
+        if rel.is_absolute() or ".." in rel.parts:
+            raise ValueError("导出路径必须是项目内的相对路径")
+        if rel.suffix.lower().lstrip(".") != fmt:
+            rel = rel.with_suffix("." + fmt)
+    else:
+        rel = Path("exports") / f"{unit}.{fmt}"
+
+    output = (project / rel).resolve()
+    if project not in output.parents and output != project:
+        raise ValueError("导出路径越界")
+
+    raw = target.read_text(encoding="utf-8", errors="replace")
+    if fmt == "tex":
+        content = raw
+    else:
+        data = build_alignment(project, unit)
+        paragraphs = [p["target_display"] for p in data.get("paragraphs", [])]
+        if fmt == "md":
+            title = f"# {unit}"
+            content = title + "\n\n" + "\n\n".join(paragraphs) + "\n"
+        else:
+            content = "\n\n".join(paragraphs) + "\n"
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(content, encoding="utf-8", newline="")
+    return {
+        "ok": True,
+        "path": output.relative_to(project).as_posix(),
+        "bytes": len(content.encode("utf-8")),
+    }
+
+
 class DashboardHandler(SimpleHTTPRequestHandler):
     workspace: Path
+    write_lock = threading.Lock()
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(DASHBOARD_DIR), **kwargs)
 
+    def send_json(self, code: int, obj) -> None:
+        payload = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def read_json_body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > 4_000_000:
+            raise ValueError("请求体为空或过大")
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("请求体不是合法 JSON") from exc
+        if not isinstance(body, dict):
+            raise ValueError("请求体必须是 JSON 对象")
+        return body
+
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path == "/api/alignment":
+            try:
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                unit = (query.get("unit") or [""])[0]
+                project = resolve_project(self.workspace, slug)
+                resolve_unit(unit, project)
+                self.send_json(200, build_alignment(project, unit))
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
         if path == "/api/data":
             try:
                 payload = json.dumps(
@@ -654,7 +882,44 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        path = self.path.split("?", 1)[0]
+        path = urlparse(self.path).path
+        if path == "/api/paragraph":
+            try:
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                with self.write_lock:
+                    result = save_paragraph(
+                        project,
+                        str(body.get("unit", "")),
+                        str(body.get("id", "")),
+                        str(body.get("target", "")),
+                    )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/export":
+            try:
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                result = export_unit(
+                    project,
+                    str(body.get("unit", "")),
+                    str(body.get("format", "tex")),
+                    body.get("path") or None,
+                )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
         if path == "/api/shutdown":
             payload = b'{"ok":true}'
             self.send_response(200)

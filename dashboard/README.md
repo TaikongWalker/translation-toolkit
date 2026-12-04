@@ -1,6 +1,8 @@
 # 翻译工作台看板
 
-只读的本地看板，扫描 `<workspace>/projects/`，展示项目进度、工作量和剩余首译成本。
+本地看板，扫描 `<workspace>/projects/`，展示项目进度、工作量和剩余首译成本；附带段落级对照阅读与编辑。
+
+概览与详情只读；只有对照页的“保存段落”和“导出”会写入项目目录。
 
 ## 启动
 
@@ -56,6 +58,28 @@ workspace/
 ```
 
 支持 `chNN.tex`、`chNN-MM.tex`、`conclusion.tex` 和单文件 `fulltext.md`。
+
+## 对照阅读与编辑
+
+在项目详情页的单元表点“对照”，进入 `#/compare/<project>/<unit>`：
+
+- 左原文、右译文，按段成行对齐；点中文句高亮对应英文句，反之亦然。
+- 中英句数不一致时按比例映射，行尾标注“比例对齐”，不假装精确。
+- 每段可单独编辑并保存；保存只替换该段正文，保留章节结构。
+- 首次保存前把原文件备份到 `notes/archive/<unit>-pre-compare.tex`。
+- 可导出 `tex` / `md` / `txt`，默认写入项目内 `exports/`；拒绝绝对路径和 `..`。
+
+对照数据由 `scripts/align.py` 生成，按需重建并写入 `notes/alignment/<unit>.json`。
+
+### 本地 API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/alignment?project=<slug>&unit=<unit>` | 段落/句级对齐数据 |
+| POST | `/api/paragraph` | `{project, unit, id, target}`，保存单段 |
+| POST | `/api/export` | `{project, unit, format, path}`，导出单元 |
+
+写接口只在本地服务模式可用；静态导出模式仍是只读。
 
 ## 成本估算
 
