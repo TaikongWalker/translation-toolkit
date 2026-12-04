@@ -204,7 +204,7 @@
       "purpose": "Aggregate bilingual review reports from notes/reviews/*.md and optionally advance progress.csv to 审校.",
       "options": {
         "status": "summarize reports (read-only)",
-        "apply --unit <u>": "advance a unit with no blocking issues to 审校",
+        "apply --unit <u> --to <status>": "advance a unit with no blocking issues to 审校/润色",
         "--force": "advance even with blocking issues"
       },
       "reads": [
@@ -214,6 +214,26 @@
       "outputs": {
         "status": "totals{units,rows,blocking,major,minor}, units[]",
         "apply": "unit, status, report"
+      }
+    },
+    "align": {
+      "command": "python scripts/align.py --project <project> --unit <unit> [--json]",
+      "purpose": "Build paragraph/sentence alignment data for the compare editor; writes notes/alignment/<unit>.json.",
+      "options": {
+        "--unit": "one unit, e.g. ch00",
+        "--all": "all translated units",
+        "--out": "output directory (default notes/alignment)",
+        "--json": "machine-readable summary"
+      },
+      "reads": [
+        "source/<unit>.md",
+        "chapters/<unit>.tex"
+      ],
+      "writes": [
+        "notes/alignment/<unit>.json"
+      ],
+      "outputs": {
+        "result": "ok, unit, aligned, stats, paragraphs"
       }
     }
   },
