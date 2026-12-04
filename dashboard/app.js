@@ -834,7 +834,7 @@
 
   function sourceSentenceHtml(paragraph) {
     return (paragraph.source_sentences_display || []).map((sentence, index) => `
-      <span class="cmp-sent src" data-side="src" data-pid="${paragraph.id}" data-idx="${index}">${formatSource(sentence)}</span>`).join("");
+      <span class="cmp-sent src" data-side="src" data-pid="${paragraph.id}" data-idx="${index}">${formatSource(sentence)}</span>`).join(" ");
   }
 
   function compareRow(paragraph, index) {
