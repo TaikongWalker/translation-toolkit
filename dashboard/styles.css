@@ -668,6 +668,82 @@ tbody tr[data-slug]:hover {
   text-overflow: ellipsis;
 }
 
+/* 项目详情 tabs */
+.tabs {
+  display: flex;
+  gap: 2px;
+  margin: 6px 0 16px;
+  border-bottom: 1px solid var(--line-strong);
+  overflow-x: auto;
+}
+
+.tab {
+  padding: 10px 14px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tab-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  color: var(--amber);
+  font-size: 11px;
+  background: var(--amber-soft);
+  border-radius: 8px;
+}
+
+.tab-badge.alert {
+  color: #9a3b2f;
+  background: #f7e3df;
+}
+
+.tab-panel[hidden] {
+  display: none !important;
+}
+
+.detail-empty {
+  padding: 30px 20px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.data-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+}
+
+.data-list div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.data-list span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* 对照阅读 */
 .btn-small {
   padding: 2px 9px;
@@ -687,6 +763,81 @@ tbody tr[data-slug]:hover {
 .btn:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.cmp-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.cmp-nav {
+  display: flex;
+  gap: 6px;
+}
+
+.cmp-font {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.cmp-font button {
+  padding: 4px 9px;
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--surface);
+  border: 0;
+  cursor: pointer;
+}
+
+.cmp-font button + button {
+  border-left: 1px solid var(--line);
+}
+
+.cmp-font button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cmp-export {
+  margin-bottom: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.cmp-export summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.cmp-export summary::-webkit-details-marker {
+  display: none;
+}
+
+.cmp-export summary::before {
+  content: "▸";
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.cmp-export[open] summary::before {
+  content: "▾";
+}
+
+.cmp-export .cmp-export-row {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
 }
 
 .cmp-export-row {
@@ -785,14 +936,38 @@ tbody tr[data-slug]:hover {
   border-right: 1px solid var(--line);
 }
 
+.compare-body {
+  --cmp-size: 15px;
+}
+
+.compare-body.font-s {
+  --cmp-size: 13px;
+}
+
+.compare-body.font-l {
+  --cmp-size: 17px;
+}
+
 .cmp-cell {
-  padding: 14px 16px 16px;
+  padding: 16px 18px 18px;
   min-width: 0;
 }
 
 .cmp-src {
   color: #3d3d38;
+  font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  font-size: var(--cmp-size);
+  line-height: 1.85;
   border-right: 1px solid var(--line);
+}
+
+.cmp-tgt {
+  font-size: var(--cmp-size);
+  line-height: 1.9;
+}
+
+.cmp-row:hover {
+  background: #fcfcf9;
 }
 
 .cmp-tgt {

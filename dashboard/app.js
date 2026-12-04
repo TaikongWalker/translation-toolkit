@@ -2,6 +2,7 @@
   "use strict";
 
   const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const nf = new Intl.NumberFormat("zh-CN");
 
   const state = {
@@ -382,7 +383,7 @@
       </tr>`).join("");
   }
 
-  function renderDetail(slug) {
+  function renderDetail(slug, tab = "units") {
     const project = state.data?.projects?.find((p) => p.slug === slug);
     if (!project) {
       $("#app").innerHTML = `
@@ -440,119 +441,144 @@
         <div class="summary-item"><div class="summary-label">预计剩余汉字</div><div class="summary-value" id="remaining-cjk">—</div></div>
       </section>
 
-      ${est ? `
-      <section class="panel">
-        <div class="panel-head">
-          <h2>翻译编排预估</h2>
-          <span class="hint">${estScope} · ${fmtInt(estAssumptions?.words_per_agent)} 词/任务 · ${fmtInt(estAssumptions?.concurrency)} 并发</span>
-        </div>
-        <div class="estimate-grid">
-          <div class="summary-item"><div class="summary-label">任务数</div><div class="summary-value">${fmtInt(est.chunks)}</div></div>
-          <div class="summary-item"><div class="summary-label">agent 数</div><div class="summary-value">${fmtInt(est.agents)}</div></div>
-          <div class="summary-item"><div class="summary-label">并发轮次</div><div class="summary-value">${fmtInt(est.waves)}</div></div>
-          <div class="summary-item"><div class="summary-label">预计译文</div><div class="summary-value">${fmtInt(est.est_cjk)}</div></div>
-          <div class="summary-item"><div class="summary-label">总 agent 工时</div><div class="summary-value">${fmtHours(est.agent_hours)}</div></div>
-          <div class="summary-item"><div class="summary-label">预计墙钟（10 并发）</div><div class="summary-value">${fmtHours(est.wall_hours)}</div></div>
-        </div>
-        ${compareText ? `<div class="note">并发对照：${compareText}</div>` : ""}
-        <div class="note">按段落边界切分；agent 工时是总劳动量，墙钟是日历时间。估算只含首译生成与单任务开销，不含审校、事实核查和人工阅读。</div>
-      </section>` : ""}
+      <nav class="tabs" id="detail-tabs" aria-label="项目视图">
+        <button class="tab" type="button" data-tab="units">单元与进度</button>
+        <button class="tab" type="button" data-tab="review">审校${reviewTotals?.rows ? `<span class="tab-badge${reviewTotals.blocking ? " alert" : ""}">${fmtInt(reviewTotals.rows)}</span>` : ""}</button>
+        <button class="tab" type="button" data-tab="cost">成本与工时</button>
+        <button class="tab" type="button" data-tab="data">数据</button>
+      </nav>
 
-      ${reviewTotals?.units ? `
-      <section class="panel">
-        <div class="panel-head">
-          <h2>审校问题</h2>
-          <span class="hint">${fmtInt(reviewTotals.units)} 个单元 · ${fmtInt(reviewTotals.rows)} 条</span>
-        </div>
-        <div class="estimate-grid">
-          <div class="summary-item"><div class="summary-label">审校单元</div><div class="summary-value">${fmtInt(reviewTotals.units)}</div></div>
-          <div class="summary-item"><div class="summary-label">阻断</div><div class="summary-value">${fmtInt(reviewTotals.blocking)}</div></div>
-          <div class="summary-item"><div class="summary-label">重要</div><div class="summary-value">${fmtInt(reviewTotals.major)}</div></div>
-          <div class="summary-item"><div class="summary-label">次要</div><div class="summary-value">${fmtInt(reviewTotals.minor)}</div></div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>单元</th><th class="num">阻断</th><th class="num">重要</th><th class="num">次要</th><th class="num">合计</th></tr></thead>
-            <tbody>${review.units.map((u) => `<tr>
-              <td><strong>${escapeHTML(u.unit)}</strong></td>
-              <td class="num">${fmtInt(u.blocking)}</td>
-              <td class="num">${fmtInt(u.major)}</td>
-              <td class="num">${fmtInt(u.minor)}</td>
-              <td class="num">${fmtInt(u.rows)}</td>
-            </tr>`).join("")}</tbody>
-          </table>
-        </div>
-        <div class="note">来源：notes/reviews/*.md。用 scripts/review.py 汇总或推进状态。</div>
-      </section>` : ""}
+      <div class="tab-panel" data-panel="units">
+        <section class="panel">
+          <div class="panel-head"><h2>状态分布</h2><span class="hint">${project.units?.length || 0} 个单元</span></div>
+          <div class="status-line">${counts || '<span class="badge empty">暂无数据</span>'}</div>
+        </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2>剩余首译成本</h2>
-          <span class="hint">单价：美元 / 百万 token</span>
-        </div>
-        <div class="model-picker">
-          <label for="model-search">模型价格预设</label>
-          <input id="model-search" type="search" autocomplete="off"
-                 placeholder="搜索模型或提供商，例如 deepseek"
-                 ${state.pricing ? "" : "disabled"}>
-          <div id="model-menu" class="model-menu hidden"></div>
-          <div id="model-hint" class="note"></div>
-        </div>
-        <div class="cost-grid">
-          <div class="field"><label for="price-in">输入单价</label><input id="price-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 0.27" value="${prices.priceIn}"></div>
-          <div class="field"><label for="price-out">输出单价</label><input id="price-out" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 1.10" value="${prices.priceOut}"></div>
-          <div class="field"><label for="tokens-word">每词输入 token</label><input id="tokens-word" type="number" min="0" step="0.1" value="${prices.tokensPerWord}"></div>
-          <div class="field"><label for="tokens-char">每字输出 token</label><input id="tokens-char" type="number" min="0" step="0.1" value="${prices.tokensPerChar}"></div>
-        </div>
-        <div class="cost-result" id="cost-result"></div>
-        <div class="note">仅首译；不含审校、润色、重试与提示词开销。比例按已译部分的历史数据估算。</div>
-      </section>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>逐单元明细</h2>
+            <span class="hint">${project.basis === "fulltext" ? "单文件项目，按进度表估算" : "按原文词数加权"}</span>
+          </div>
+          <div class="units-toolbar">
+            <select id="unit-status" aria-label="按状态筛选"><option value="all">全部状态</option></select>
+            <select id="unit-sort" aria-label="单元排序">
+              <option value="id">按单元</option>
+              <option value="words">按原文词数</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>单元</th><th class="num">原文词数</th><th>状态</th><th class="num">已译汉字</th><th class="num">任务</th><th class="num">预计工时</th><th>进度</th><th>对照</th></tr></thead>
+              <tbody id="unit-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2>复核成本</h2>
-          <span class="hint">按已译部分双语复核估算</span>
-        </div>
-        <div class="cost-grid">
-          <div class="field"><label for="review-price-in">复核输入单价</label><input id="review-price-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 0.27" value="${state.review.priceIn}"></div>
-          <div class="field"><label for="review-price-out">复核输出单价</label><input id="review-price-out" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 1.10" value="${state.review.priceOut}"></div>
-          <div class="field"><label for="review-ratio">输出比例</label><input id="review-ratio" type="number" min="0" max="1" step="0.05" value="${state.review.outputRatio}"></div>
-          <div class="field"><label for="review-input-char">每汉字输入 token</label><input id="review-input-char" type="number" min="0" step="0.1" value="${state.review.inputPerChar}"></div>
-        </div>
-        <div class="cost-result" id="review-result"></div>
-        <div class="note">仅已译部分；输出按译文的给定比例估算，不含多轮返工、事实核查与人工时间。</div>
-      </section>
+      <div class="tab-panel" data-panel="review" hidden>
+        ${reviewTotals?.units ? `
+        <section class="panel">
+          <div class="panel-head">
+            <h2>审校问题</h2>
+            <span class="hint">${fmtInt(reviewTotals.units)} 个单元 · ${fmtInt(reviewTotals.rows)} 条未结</span>
+          </div>
+          <div class="estimate-grid">
+            <div class="summary-item"><div class="summary-label">审校单元</div><div class="summary-value">${fmtInt(reviewTotals.units)}</div></div>
+            <div class="summary-item"><div class="summary-label">阻断</div><div class="summary-value">${fmtInt(reviewTotals.blocking)}</div></div>
+            <div class="summary-item"><div class="summary-label">重要</div><div class="summary-value">${fmtInt(reviewTotals.major)}</div></div>
+            <div class="summary-item"><div class="summary-label">次要</div><div class="summary-value">${fmtInt(reviewTotals.minor)}</div></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>单元</th><th class="num">阻断</th><th class="num">重要</th><th class="num">次要</th><th class="num">合计</th></tr></thead>
+              <tbody>${review.units.map((u) => `<tr>
+                <td><strong>${escapeHTML(u.unit)}</strong></td>
+                <td class="num">${fmtInt(u.blocking)}</td>
+                <td class="num">${fmtInt(u.major)}</td>
+                <td class="num">${fmtInt(u.minor)}</td>
+                <td class="num">${fmtInt(u.rows)}</td>
+              </tr>`).join("")}</tbody>
+            </table>
+          </div>
+          <div class="note">来源：notes/reviews/*.md。用 scripts/review.py 汇总或推进状态。</div>
+        </section>` : `<div class="detail-empty">还没有审校报告。运行 scripts/review.py 汇总后显示在这里。</div>`}
+      </div>
 
-      <section class="panel">
-        <div class="panel-head"><h2>状态分布</h2><span class="hint">${project.units?.length || 0} 个单元</span></div>
-        <div class="status-line">${counts || '<span class="badge empty">暂无数据</span>'}</div>
-      </section>
+      <div class="tab-panel" data-panel="cost" hidden>
+        ${est ? `
+        <section class="panel">
+          <div class="panel-head">
+            <h2>翻译编排预估</h2>
+            <span class="hint">${estScope} · ${fmtInt(estAssumptions?.words_per_agent)} 词/任务 · ${fmtInt(estAssumptions?.concurrency)} 并发</span>
+          </div>
+          <div class="estimate-grid">
+            <div class="summary-item"><div class="summary-label">任务数</div><div class="summary-value">${fmtInt(est.chunks)}</div></div>
+            <div class="summary-item"><div class="summary-label">agent 数</div><div class="summary-value">${fmtInt(est.agents)}</div></div>
+            <div class="summary-item"><div class="summary-label">并发轮次</div><div class="summary-value">${fmtInt(est.waves)}</div></div>
+            <div class="summary-item"><div class="summary-label">预计译文</div><div class="summary-value">${fmtInt(est.est_cjk)}</div></div>
+            <div class="summary-item"><div class="summary-label">总 agent 工时</div><div class="summary-value">${fmtHours(est.agent_hours)}</div></div>
+            <div class="summary-item"><div class="summary-label">预计墙钟（10 并发）</div><div class="summary-value">${fmtHours(est.wall_hours)}</div></div>
+          </div>
+          ${compareText ? `<div class="note">并发对照：${compareText}</div>` : ""}
+          <div class="note">按段落边界切分；agent 工时是总劳动量，墙钟是日历时间。估算只含首译生成与单任务开销，不含审校、事实核查和人工阅读。</div>
+        </section>` : `<div class="detail-empty">暂无工时估算数据。</div>`}
 
-      ${project.warnings?.length ? `
-      <section class="panel">
-        <div class="panel-head"><h2>数据提示</h2></div>
-        <ul class="warnings">${project.warnings.map((w) => `<li>${escapeHTML(w)}</li>`).join("")}</ul>
-      </section>` : ""}
+        <section class="panel">
+          <div class="panel-head">
+            <h2>剩余首译成本</h2>
+            <span class="hint">单价：美元 / 百万 token</span>
+          </div>
+          <div class="model-picker">
+            <label for="model-search">模型价格预设</label>
+            <input id="model-search" type="search" autocomplete="off"
+                   placeholder="搜索模型或提供商，例如 deepseek"
+                   ${state.pricing ? "" : "disabled"}>
+            <div id="model-menu" class="model-menu hidden"></div>
+            <div id="model-hint" class="note"></div>
+          </div>
+          <div class="cost-grid">
+            <div class="field"><label for="price-in">输入单价</label><input id="price-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 0.27" value="${prices.priceIn}"></div>
+            <div class="field"><label for="price-out">输出单价</label><input id="price-out" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 1.10" value="${prices.priceOut}"></div>
+            <div class="field"><label for="tokens-word">每词输入 token</label><input id="tokens-word" type="number" min="0" step="0.1" value="${prices.tokensPerWord}"></div>
+            <div class="field"><label for="tokens-char">每字输出 token</label><input id="tokens-char" type="number" min="0" step="0.1" value="${prices.tokensPerChar}"></div>
+          </div>
+          <div class="cost-result" id="cost-result"></div>
+          <div class="note">仅首译；不含审校、润色、重试与提示词开销。比例按已译部分的历史数据估算。</div>
+        </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2>逐单元明细</h2>
-          <span class="hint">${project.basis === "fulltext" ? "单文件项目，按进度表估算" : "按原文词数加权"}</span>
-        </div>
-        <div class="units-toolbar">
-          <select id="unit-status" aria-label="按状态筛选"><option value="all">全部状态</option></select>
-          <select id="unit-sort" aria-label="单元排序">
-            <option value="id">按单元</option>
-            <option value="words">按原文词数</option>
-          </select>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>单元</th><th class="num">原文词数</th><th>状态</th><th class="num">已译汉字</th><th class="num">任务</th><th class="num">预计工时</th><th>进度</th><th>对照</th></tr></thead>
-            <tbody id="unit-rows"></tbody>
-          </table>
-        </div>
-      </section>`;
+        <section class="panel">
+          <div class="panel-head">
+            <h2>复核成本</h2>
+            <span class="hint">按已译部分双语复核估算</span>
+          </div>
+          <div class="cost-grid">
+            <div class="field"><label for="review-price-in">复核输入单价</label><input id="review-price-in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 0.27" value="${state.review.priceIn}"></div>
+            <div class="field"><label for="review-price-out">复核输出单价</label><input id="review-price-out" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 1.10" value="${state.review.priceOut}"></div>
+            <div class="field"><label for="review-ratio">输出比例</label><input id="review-ratio" type="number" min="0" max="1" step="0.05" value="${state.review.outputRatio}"></div>
+            <div class="field"><label for="review-input-char">每汉字输入 token</label><input id="review-input-char" type="number" min="0" step="0.1" value="${state.review.inputPerChar}"></div>
+          </div>
+          <div class="cost-result" id="review-result"></div>
+          <div class="note">仅已译部分；输出按译文的给定比例估算，不含多轮返工、事实核查与人工时间。</div>
+        </section>
+      </div>
+
+      <div class="tab-panel" data-panel="data" hidden>
+        ${project.warnings?.length ? `
+        <section class="panel">
+          <div class="panel-head"><h2>数据提示</h2></div>
+          <ul class="warnings">${project.warnings.map((w) => `<li>${escapeHTML(w)}</li>`).join("")}</ul>
+        </section>` : `<div class="detail-empty">没有数据提示。</div>`}
+
+        <section class="panel">
+          <div class="panel-head"><h2>数据口径</h2></div>
+          <div class="data-list">
+            <div><span>统计基准</span><strong>${escapeHTML(project.basis || "—")}</strong></div>
+            <div><span>最近更新</span><strong>${escapeHTML(project.last_updated || "—")}</strong></div>
+            <div><span>PDF</span><strong>${project.pdf_pages ? `${project.pdf_pages} 页` : "—"}</strong></div>
+            <div><span>剩余词数</span><strong>${fmtInt(project.remaining_words)}</strong></div>
+          </div>
+        </section>
+      </div>`;
 
     const statusSelect = $("#unit-status");
     const statuses = [...new Set((project.units || []).map((u) => u.status).filter(Boolean))].sort();
@@ -589,9 +615,27 @@
     });
 
     updateUnitRows(project);
+    bindDetailTabs(project, tab);
     bindModelPicker(project);
     updateCost(project);
     updateReviewCost(project);
+  }
+
+  function bindDetailTabs(project, initialTab) {
+    const tabs = $$("#detail-tabs .tab");
+    const panels = $$(".tab-panel");
+    if (!tabs.length) return;
+    const allowed = new Set(tabs.map((tab) => tab.dataset.tab));
+    const activate = (name, updateHash) => {
+      const target = allowed.has(name) ? name : "units";
+      tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === target));
+      panels.forEach((panel) => { panel.hidden = panel.dataset.panel !== target; });
+      if (updateHash) {
+        history.replaceState(null, "", `#/project/${encodeURIComponent(project.slug)}/${target}`);
+      }
+    };
+    tabs.forEach((tab) => tab.addEventListener("click", () => activate(tab.dataset.tab, true)));
+    activate(initialTab, false);
   }
 
   function updateUnitRows(project) {
@@ -888,6 +932,10 @@
   function renderComparePage() {
     const { project, slug, unit, data } = state.compare;
     const stats = data.stats || {};
+    const units = (project.units || []).filter((u) => u.translated);
+    const index = units.findIndex((u) => u.id === unit);
+    const prev = index > 0 ? units[index - 1] : null;
+    const next = index >= 0 && index < units.length - 1 ? units[index + 1] : null;
     $("#app").innerHTML = `
       <div class="detail-head">
         <div>
@@ -899,11 +947,22 @@
             句数不一致 ${fmtInt(stats.sentence_mismatch_paragraphs)} 段
           </div>
         </div>
-        <div class="meta-text">点中文句高亮对应英文；编辑只改当前段</div>
+        <div class="cmp-head-actions">
+          <div class="cmp-nav">
+            ${prev ? `<a class="btn btn-small" href="#/compare/${encodeURIComponent(slug)}/${encodeURIComponent(prev.id)}">← ${escapeHTML(prev.id)}</a>` : ""}
+            ${next ? `<a class="btn btn-small" href="#/compare/${encodeURIComponent(slug)}/${encodeURIComponent(next.id)}">${escapeHTML(next.id)} →</a>` : ""}
+          </div>
+          <div class="cmp-font" role="group" aria-label="字号">
+            <button type="button" data-font="s">小</button>
+            <button type="button" data-font="m" class="active">中</button>
+            <button type="button" data-font="l">大</button>
+          </div>
+          <div class="meta-text">点中文句高亮对应英文；编辑只改当前段</div>
+        </div>
       </div>
 
-      <section class="panel cmp-export">
-        <div class="panel-head"><h2>导出</h2><span class="hint">写入项目目录</span></div>
+      <details class="cmp-export">
+        <summary><span>导出</span><span class="hint">tex / md / txt · 写入项目目录</span></summary>
         <div class="cmp-export-row">
           <label>格式
             <select id="export-format">
@@ -918,7 +977,7 @@
           <button class="btn primary" type="button" id="export-run">导出</button>
           <span class="note" id="export-result"></span>
         </div>
-      </section>
+      </details>
 
       <div id="cmp-status" class="note cmp-status" role="status"></div>
 
@@ -938,6 +997,14 @@
       state.compare.exportPath = event.target.value;
     });
     $("#export-run").addEventListener("click", exportComparison);
+    $$(".cmp-font button").forEach((button) => {
+      button.addEventListener("click", () => {
+        $$(".cmp-font button").forEach((item) => item.classList.toggle("active", item === button));
+        const body = $("#compare-body");
+        body.classList.remove("font-s", "font-m", "font-l");
+        body.classList.add(`font-${button.dataset.font}`);
+      });
+    });
     $("#compare-body").addEventListener("click", onCompareClick);
     $("#compare-body").addEventListener("keydown", onCompareKeydown);
   }
@@ -1115,9 +1182,9 @@
       window.scrollTo({ top: 0 });
       return;
     }
-    const match = hash.match(/^\/project\/(.+)$/);
+    const match = hash.match(/^\/project\/([^/]+)(?:\/([a-z]+))?$/);
     if (match) {
-      renderDetail(decodeURIComponent(match[1]));
+      renderDetail(decodeURIComponent(match[1]), match[2] || "units");
     } else {
       renderOverview();
     }

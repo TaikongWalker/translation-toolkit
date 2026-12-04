@@ -59,6 +59,10 @@ workspace/
 
 支持 `chNN.tex`、`chNN-MM.tex`、`conclusion.tex` 和单文件 `fulltext.md`。
 
+## 项目详情
+
+详情页按“单元与进度 / 审校 / 成本与工时 / 数据”四个标签分组，默认进入单元表；标签状态写入 URL，刷新后保持。
+
 ## 对照阅读与编辑
 
 在项目详情页的单元表点“对照”，进入 `#/compare/<project>/<unit>`：
