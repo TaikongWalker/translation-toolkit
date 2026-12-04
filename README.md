@@ -22,6 +22,7 @@
 - [思维阁：译者文风](#思维阁译者文风)
 - [目录结构](#目录结构)
 - [产品路线：本地翻译工作台](#产品路线本地翻译工作台)
+- [Obsidian 插件](#obsidian-插件)
 - [与同类项目的区别](#与同类项目的区别)
 - [已知限制](#已知限制)
 - [许可证](#许可证)
@@ -36,6 +37,7 @@
 - 开译前按字数与章节估算任务数、agent 数、并发轮次与工时（`scripts/estimate.py`）
 - 段落级对照阅读：原文/译文双栏、句级高亮、段落保存与 tex/md/txt 导出（`scripts/align.py` + 看板）
 - 项目整体报告：总耗时、句子数、译注数、抽样占比、token 与成本估算（看板“整体报告”标签）
+- Obsidian 插件（Phase 1）：侧边栏查看项目状态、术语与单元进度，跳转本地对照页（`obsidian/`）
 - 把原文参考文献与索引转换为 LaTeX 并纳入成书
 - 项目模板 + 脚手架，几分钟内开始一本新书
 - **Agent native**：每个阶段都有 `--json` 命令、稳定退出码与机器契约（`AGENTS.md`、`agent/capabilities.json`）
@@ -511,6 +513,14 @@ project/
 | v1.0 | Windows/macOS 安装包、自动备份、崩溃恢复、自动更新 | 计划 |
 
 详细拆解见 [`docs/09-本地翻译软件.md`](docs/09-本地翻译软件.md)。
+
+## Obsidian 插件
+
+`obsidian/` 是一个可侧载的 Phase 1 插件：在 Obsidian 侧边栏读取 `project.json`、`notes/progress.csv`、`glossary/terms.csv`，显示状态与逐单元进度，并跳转到本地看板的对照页。
+
+- 只读状态，编辑仍在看板完成。
+- 桌面端 only，需要本地服务。
+- 设计、限制与 Phase 2 双栏计划见 [`docs/10-Obsidian插件.md`](docs/10-Obsidian插件.md)。
 
 ## 与同类项目的区别
 

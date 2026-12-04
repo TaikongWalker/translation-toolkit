@@ -1,0 +1,10 @@
+{
+  "id": "babel-translation",
+  "name": "Babel Translation",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "在 Obsidian 里查看翻译项目进度、术语与单元状态，并跳转到本地对照编辑器。",
+  "author": "TaikongWalker",
+  "authorUrl": "https://github.com/TaikongWalker",
+  "isDesktopOnly": true
+}
