@@ -1,4 +1,4 @@
-const { Plugin, ItemView, PluginSettingTab, Setting, Notice } = require("obsidian");
+const { Plugin, ItemView, PluginSettingTab, Setting, Notice, FuzzySuggestModal } = require("obsidian");
 
 const VIEW_TYPE = "babel-translation-view";
 const DEFAULT_SETTINGS = {
@@ -28,6 +28,30 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+class TermModal extends FuzzySuggestModal {
+  constructor(app, terms) {
+    super(app);
+    this.terms = terms;
+    this.setPlaceholder("输入原文或译名，回车复制");
+  }
+
+  getItems() {
+    return this.terms;
+  }
+
+  getItemText(item) {
+    return `${item.source} → ${item.target}`;
+  }
+
+  onChooseItem(item) {
+    const value = item.target || item.source;
+    navigator.clipboard.writeText(value).then(
+      () => new Notice(`已复制：${value}`),
+      () => new Notice(`译名：${value}`)
+    );
+  }
 }
 
 class BabelSettingTab extends PluginSettingTab {
@@ -244,6 +268,23 @@ class BabelTranslationPlugin extends Plugin {
       name: "在浏览器打开看板",
       callback: () => window.open(this.settings.serviceUrl, "_blank"),
     });
+    this.addCommand({
+      id: "open-current-unit-compare",
+      name: "打开当前单元的对照页",
+      callback: () => this.openCurrentUnit(),
+    });
+    this.addCommand({
+      id: "lookup-translation-term",
+      name: "查术语并复制译名",
+      callback: async () => {
+        const terms = await this.loadTerms();
+        if (!terms.length) {
+          new Notice("没有找到 glossary/terms.csv");
+          return;
+        }
+        new TermModal(this.app, terms).open();
+      },
+    });
     this.addSettingTab(new BabelSettingTab(this.app, this));
   }
 
@@ -259,6 +300,36 @@ class BabelTranslationPlugin extends Plugin {
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
     workspace.revealLeaf(leaf);
+  }
+
+  async loadTerms() {
+    const root = this.settings.projectRoot;
+    const path = root ? `${root}/glossary/terms.csv` : "glossary/terms.csv";
+    try {
+      if (!(await this.app.vault.adapter.exists(path))) return [];
+      const text = await this.app.vault.adapter.read(path);
+      return parseCSV(text)
+        .filter((row) => row.source)
+        .map((row) => ({ source: row.source, target: row.target || "" }));
+    } catch (error) {
+      return [];
+    }
+  }
+
+  async openCurrentUnit() {
+    const file = this.app.workspace.getActiveFile();
+    if (!file) {
+      new Notice("没有打开的文件");
+      return;
+    }
+    const match = file.path.match(/(?:^|\/)(?:chapters|source)\/([^/]+)\.(?:tex|md)$/);
+    if (!match) {
+      new Notice("当前文件不在 chapters/ 或 source/ 下");
+      return;
+    }
+    const root = this.settings.projectRoot;
+    const slug = root ? root.split("/").filter(Boolean).pop() : this.app.vault.getName();
+    window.open(`${this.settings.serviceUrl}/#/compare/${encodeURIComponent(slug)}/${encodeURIComponent(match[1])}`);
   }
 
   refreshViews() {

@@ -247,7 +247,10 @@
           <h1>项目总览</h1>
           <p>按正文原文词数加权；成本仅为剩余首译估算。</p>
         </div>
-        <div class="meta-text">${escapeHTML(state.data.workspace?.label || "")} · ${state.data.projects.length} 个项目</div>
+        <div class="page-actions">
+          <span class="meta-text">${escapeHTML(state.data.workspace?.label || "")} · ${state.data.projects.length} 个项目</span>
+          <button class="btn primary" type="button" id="new-project">新建项目</button>
+        </div>
       </div>
 
       <section class="summary" aria-label="汇总">
@@ -296,6 +299,7 @@
         </table>
       </div>`;
 
+    $("#new-project").addEventListener("click", openImportModal);
     $("#search").value = state.search;
     $("#stage-filter").value = state.stage;
     $("#sort").value = state.sort;
@@ -652,6 +656,7 @@
       box.dataset.loaded = "1";
       box.className = "report";
       box.innerHTML = renderReport(data);
+      bindBookExport(data.project || project.slug);
     } catch (error) {
       box.textContent = `报告读取失败：${error.message}`;
     }
@@ -711,7 +716,20 @@
         </section>
       </div>
 
-      <div class="note">总耗时与审阅时间按 Git 提交记录估算；成本按当前看板单价与 token 估算，不含重试、人工时间与事实核查。抽样占比按最近一次 <code>notes/audit/sample-*.json</code> 计算。</div>`;
+      <div class="note">总耗时与审阅时间按 Git 提交记录估算；成本按当前看板单价与 token 估算，不含重试、人工时间与事实核查。抽样占比按最近一次 <code>notes/audit/sample-*.json</code> 计算。</div>
+
+      <section class="panel">
+        <div class="panel-head"><h2>导出成书</h2><span class="hint">Pandoc · 成品/&lt;slug&gt;/</span></div>
+        <div class="export-actions">
+          <button class="btn" type="button" data-book-export="md">Markdown</button>
+          <button class="btn" type="button" data-book-export="html">HTML</button>
+          <button class="btn" type="button" data-book-export="epub">EPUB</button>
+          <button class="btn" type="button" data-book-export="docx">DOCX</button>
+          <button class="btn" type="button" data-book-export="all">全部</button>
+        </div>
+        <div id="book-export-result" class="note" role="status"></div>
+        <div class="note">PDF 仍用 build.ps1；这里只导出 Pandoc 可处理的格式。导出文件在项目上级的 <code>成品/&lt;slug&gt;/</code>。</div>
+      </section>`;
   }
 
   function updateUnitRows(project) {
@@ -1222,6 +1240,96 @@
       if (result) result.textContent = `导出失败：${error.message}`;
     } finally {
       if (button) button.disabled = false;
+    }
+  }
+
+  function bindBookExport(slug) {
+    const result = $("#book-export-result");
+    $$("[data-book-export]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const format = button.dataset.bookExport;
+        $$("[data-book-export]").forEach((item) => { item.disabled = true; });
+        if (result) result.textContent = `正在导出 ${format.toUpperCase()}…`;
+        try {
+          const response = await fetch("/api/export-book", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ project: slug, format }),
+          });
+          const body = await response.json();
+          if (!body.results) throw new Error(body.error || `${response.status}`);
+          const lines = body.results.map((row) =>
+            row.ok
+              ? `✓ ${row.format.toUpperCase()}：${row.output}`
+              : `✗ ${row.format.toUpperCase()}：${row.error || "失败"}`
+          );
+          if (result) result.innerHTML = lines.map((line) => `<div>${escapeHTML(line)}</div>`).join("");
+        } catch (error) {
+          if (result) result.textContent = `导出失败：${error.message}`;
+        } finally {
+          $$("[data-book-export]").forEach((item) => { item.disabled = false; });
+        }
+      });
+    });
+  }
+
+  function closeImportModal() {
+    $("#import-modal")?.remove();
+  }
+
+  function openImportModal() {
+    if ($("#import-modal")) return;
+    const modal = document.createElement("div");
+    modal.id = "import-modal";
+    modal.className = "modal-backdrop";
+    modal.innerHTML = `
+      <form class="modal-card" id="import-form">
+        <div class="modal-head">
+          <h2>新建翻译项目</h2>
+          <button class="icon-btn" type="button" data-close aria-label="关闭">×</button>
+        </div>
+        <label>项目名<input name="name" required pattern="[a-z0-9][a-z0-9-]{1,40}" placeholder="my-book"></label>
+        <label>书名<input name="title" required placeholder="中文书名"></label>
+        <label>作者<input name="author" placeholder="作者"></label>
+        <label>原文文件<input name="source" placeholder="D:\\books\\book.epub（可留空）"></label>
+        <label>原文语言<input name="source_lang" value="en"></label>
+        <p class="note">支持 EPUB / PDF / TXT / MD / HTML / DOCX；留空则先建空项目。创建后会自动抽取并生成章节骨架。</p>
+        <div class="modal-actions">
+          <button class="btn" type="button" data-close>取消</button>
+          <button class="btn primary" type="submit">创建</button>
+        </div>
+        <div class="note" id="import-status" role="status"></div>
+      </form>`;
+    document.body.appendChild(modal);
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal || event.target.closest("[data-close]")) closeImportModal();
+    });
+    $("#import-form").addEventListener("submit", submitImport);
+  }
+
+  async function submitImport(event) {
+    event.preventDefault();
+    const form = event.target;
+    const status = $("#import-status");
+    const button = form.querySelector('button[type="submit"]');
+    const data = Object.fromEntries(new FormData(form).entries());
+    button.disabled = true;
+    status.textContent = "正在创建并抽取原文…";
+    try {
+      const response = await fetch("/api/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || `${response.status}`);
+      status.textContent = "已创建，正在打开…";
+      closeImportModal();
+      await refresh();
+      location.hash = `#/project/${encodeURIComponent(body.project)}`;
+    } catch (error) {
+      status.textContent = `创建失败：${error.message}`;
+      button.disabled = false;
     }
   }
 

@@ -926,6 +926,76 @@ def export_unit(project: Path, unit: str, fmt: str, rel_path: str | None) -> dic
     }
 
 
+BOOK_EXPORT_FORMATS = {"md", "html", "epub", "docx", "all"}
+
+
+def export_book(project: Path, fmt: str) -> dict:
+    """调用 scripts/export.py，把书稿导出为 Pandoc 格式。"""
+    fmt = (fmt or "").lower()
+    if fmt not in BOOK_EXPORT_FORMATS:
+        raise ValueError("导出格式只支持 md / html / epub / docx / all")
+    script = SCRIPT_DIR / "export.py"
+    if not script.exists():
+        raise RuntimeError("缺少 scripts/export.py")
+    proc = subprocess.run(
+        [sys.executable, str(script), "--project", str(project), "--format", fmt, "--json"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+    )
+    text = (proc.stdout or "").strip()
+    start = text.find("{")
+    if start < 0:
+        raise RuntimeError((proc.stderr or text or "导出失败").strip()[-800:])
+    try:
+        payload = json.loads(text[start:])
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"导出输出无法解析：{exc}") from exc
+    payload["stderr"] = (proc.stderr or "").strip()[-800:]
+    return payload
+
+
+PROJECT_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
+
+
+def import_project(workspace: Path, payload: dict) -> dict:
+    """调用 new_project.py 建项目并抽取原文。"""
+    name = str(payload.get("name", "")).strip().lower()
+    title = str(payload.get("title", "")).strip()
+    author = str(payload.get("author", "")).strip()
+    source = str(payload.get("source", "")).strip()
+    source_lang = str(payload.get("source_lang", "en")).strip() or "en"
+    if not PROJECT_NAME_RE.fullmatch(name):
+        raise ValueError("项目名只能用小写字母、数字和连字符，2—41 个字符")
+    if not title:
+        raise ValueError("书名不能为空")
+    target = workspace / "projects" / name
+    if target.exists():
+        raise ValueError(f"项目已存在：{name}")
+    script = SCRIPT_DIR / "new_project.py"
+    if not script.exists():
+        raise RuntimeError("缺少 scripts/new_project.py")
+    if source:
+        source_path = Path(source).expanduser()
+        if not source_path.exists():
+            raise FileNotFoundError(f"原文文件不存在：{source_path}")
+        source = str(source_path.resolve())
+    cmd = [
+        sys.executable, str(script), "--name", name, "--title", title,
+        "--source-lang", source_lang,
+    ]
+    if author:
+        cmd += ["--author", author]
+    if source:
+        cmd += ["--source", source]
+    proc = subprocess.run(
+        cmd, cwd=workspace, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=900,
+    )
+    output = (proc.stdout or "") + (proc.stderr or "")
+    if proc.returncode != 0:
+        raise RuntimeError(output.strip()[-1200:] or "创建项目失败")
+    return {"ok": True, "project": name, "output": output.strip()[-2000:]}
+
+
 class DashboardHandler(SimpleHTTPRequestHandler):
     workspace: Path
     write_lock = threading.Lock()
@@ -1038,6 +1108,21 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             except Exception as exc:
                 self.send_json(500, {"error": str(exc)})
             return
+        if path == "/api/import":
+            try:
+                body = self.read_json_body()
+                with self.write_lock:
+                    result = import_project(self.workspace, body)
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except subprocess.TimeoutExpired:
+                self.send_json(504, {"error": "导入超时"})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
         if path == "/api/export":
             try:
                 body = self.read_json_body()
@@ -1053,6 +1138,22 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self.send_json(404, {"error": str(exc)})
             except ValueError as exc:
                 self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/export-book":
+            try:
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                with self.write_lock:
+                    result = export_book(project, str(body.get("format", "md")))
+                self.send_json(200 if result.get("ok") else 500, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except subprocess.TimeoutExpired:
+                self.send_json(504, {"error": "导出超时"})
             except Exception as exc:
                 self.send_json(500, {"error": str(exc)})
             return
