@@ -6,20 +6,56 @@ const DEFAULT_SETTINGS = {
   projectRoot: "",
 };
 
+function parseCSVRows(text) {
+  const src = String(text || "").replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && src[i + 1] === "\n") i += 1;
+      row.push(cell);
+      if (row.some((c) => c.trim() !== "")) rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell);
+  if (row.some((c) => c.trim() !== "")) rows.push(row);
+  return rows;
+}
+
 function parseCSV(text) {
-  const lines = String(text || "")
-    .replace(/\r/g, "")
-    .split("\n")
-    .filter((line) => line.trim());
-  if (!lines.length) return [];
-  const header = lines.shift().split(",").map((cell) => cell.trim());
-  return lines.map((line) => {
-    const cells = line.split(",");
-    const row = {};
+  const rows = parseCSVRows(text);
+  if (!rows.length) return [];
+  const header = rows.shift().map((cell) => cell.trim());
+  return rows.map((cells) => {
+    const obj = {};
     header.forEach((key, index) => {
-      row[key] = (cells[index] || "").trim();
+      if (key) obj[key] = (cells[index] || "").trim();
     });
-    return row;
+    return obj;
   });
 }
 
@@ -148,7 +184,7 @@ class TranslationView extends ItemView {
       meta = {};
     }
     const rows = progressText ? parseCSV(progressText) : [];
-    const terms = termsText ? Math.max(0, termsText.replace(/\r/g, "").split("\n").filter((l) => l.trim()).length - 1) : 0;
+    const terms = termsText ? parseCSV(termsText).length : 0;
     const counts = {};
     let chars = 0;
     for (const row of rows) {

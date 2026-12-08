@@ -430,9 +430,13 @@
             <span class="badge ${statusClass(project.stage)}">${escapeHTML(project.stage || "—")}</span>
           </div>
         </div>
-        <div class="meta-text">
-          ${project.pdf_pages !== null ? `${project.pdf_pages} 页` : "页数 —"}
-          ${project.last_updated ? ` · 更新 ${escapeHTML(project.last_updated)}` : ""}
+        <div class="detail-head-right">
+          <a class="btn btn-small" href="#/qa/${encodeURIComponent(project.slug)}">批量质检</a>
+          <a class="btn btn-small" href="#/glossary/${encodeURIComponent(project.slug)}">术语表与全局替换</a>
+          <div class="meta-text">
+            ${project.pdf_pages !== null ? `${project.pdf_pages} 页` : "页数 —"}
+            ${project.last_updated ? ` · 更新 ${escapeHTML(project.last_updated)}` : ""}
+          </div>
         </div>
       </div>
 
@@ -719,7 +723,7 @@
       <div class="note">项目墙钟与审阅时间按 Git 提交记录估算：主数值是最长连续段（间隔超过 30 分钟即分段），不累加并行 agent 的工时；总跨度只作参考。成本按当前看板单价与 token 估算，不含重试、人工时间与事实核查。抽样占比按最近一次 <code>notes/audit/sample-*.json</code> 计算。</div>
 
       <section class="panel">
-        <div class="panel-head"><h2>导出成书</h2><span class="hint">Pandoc · 成品/&lt;slug&gt;/</span></div>
+        <div class="panel-head"><h2>导出成书</h2><span class="hint">Pandoc · deliverables/&lt;slug&gt;/</span></div>
         <div class="export-actions">
           <button class="btn" type="button" data-book-export="md">Markdown</button>
           <button class="btn" type="button" data-book-export="html">HTML</button>
@@ -728,7 +732,7 @@
           <button class="btn" type="button" data-book-export="all">全部</button>
         </div>
         <div id="book-export-result" class="note" role="status"></div>
-        <div class="note">PDF 仍用 build.ps1；这里只导出 Pandoc 可处理的格式。导出文件在项目上级的 <code>成品/&lt;slug&gt;/</code>。</div>
+        <div class="note">PDF 仍用 build.ps1 / build.py；这里只导出 Pandoc 可处理的格式。导出文件在项目上级的 <code>deliverables/&lt;slug&gt;/</code>。</div>
       </section>`;
   }
 
@@ -954,293 +958,12 @@
       <span>预计 <strong>${fmtMoney(cost)}</strong></span>`;
   }
 
-  function formatSource(value) {
-    let html = escapeHTML(value);
-    html = html.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-    html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
-    return html;
-  }
-
-  function compareUrl(slug, unit) {
-    return `/api/alignment?project=${encodeURIComponent(slug)}&unit=${encodeURIComponent(unit)}`;
-  }
-
-  function targetSentenceHtml(paragraph) {
-    return (paragraph.target_sentences_display || []).map((sentence, index) => `
-      <span class="cmp-sent tgt" data-side="tgt" data-pid="${paragraph.id}" data-idx="${index}">${escapeHTML(sentence)}</span>`).join("");
-  }
-
-  function sourceSentenceHtml(paragraph) {
-    return (paragraph.source_sentences_display || []).map((sentence, index) => `
-      <span class="cmp-sent src" data-side="src" data-pid="${paragraph.id}" data-idx="${index}">${formatSource(sentence)}</span>`).join(" ");
-  }
-
-  function compareRow(paragraph, index) {
-    const mismatch = (paragraph.source_sentences || []).length !== (paragraph.target_sentences || []).length;
-    return `
-      <section class="cmp-row" data-pid="${paragraph.id}">
-        <div class="cmp-num">${index + 1}</div>
-        <div class="cmp-cell cmp-src">${sourceSentenceHtml(paragraph)}</div>
-        <div class="cmp-cell cmp-tgt">
-          <div class="cmp-actions"><button class="btn btn-small" type="button" data-edit="${paragraph.id}">编辑</button></div>
-          <div class="cmp-text" data-text="${paragraph.id}">${targetSentenceHtml(paragraph)}</div>
-          ${mismatch ? `<div class="cmp-flag" title="中英句数不一致，句级对应按比例生成">比例对齐</div>` : ""}
-        </div>
-      </section>`;
-  }
-
-  function setCompareStatus(message, tone = "") {
-    const el = $("#cmp-status");
-    if (!el) return;
-    el.textContent = message;
-    el.className = `note cmp-status ${tone}`.trim();
-  }
-
-  async function renderCompare(slug, unit) {
-    const project = state.data?.projects?.find((p) => p.slug === slug);
-    if (!project) {
-      $("#app").innerHTML = `
-        <section class="welcome">
-          <h1>未找到项目</h1>
-          <p>没有名为 <code>${escapeHTML(slug)}</code> 的项目。</p>
-          <div class="actions"><a class="btn" href="#/">返回总览</a></div>
-        </section>`;
+  function renderCompare(slug, unit, options = {}) {
+    if (window.BabelCompare && typeof window.BabelCompare.render === "function") {
+      window.BabelCompare.render({ state, fetchJSON }, slug, unit, options);
       return;
     }
-    $("#app").innerHTML = `<section class="welcome"><h1>正在载入对照…</h1><p>${escapeHTML(unit)}</p></section>`;
-    try {
-      const data = await fetchJSON(compareUrl(slug, unit));
-      state.compare = { project, slug, unit, data, exportPath: `exports/${unit}.tex` };
-      renderComparePage();
-    } catch (error) {
-      $("#app").innerHTML = `
-        <section class="welcome">
-          <h1>对照数据读取失败</h1>
-          <p>${escapeHTML(error.message)}</p>
-          <p>请确认 <code>source/${escapeHTML(unit)}.md</code> 与 <code>chapters/${escapeHTML(unit)}.tex</code> 都存在，且段落数一致。</p>
-          <div class="actions"><a class="btn" href="#/project/${encodeURIComponent(slug)}">返回项目</a></div>
-        </section>`;
-    }
-  }
-
-  function renderComparePage() {
-    const { project, slug, unit, data } = state.compare;
-    const stats = data.stats || {};
-    const units = (project.units || []).filter((u) => u.translated);
-    const index = units.findIndex((u) => u.id === unit);
-    const prev = index > 0 ? units[index - 1] : null;
-    const next = index >= 0 && index < units.length - 1 ? units[index + 1] : null;
-    $("#app").innerHTML = `
-      <div class="detail-head">
-        <div>
-          <a class="back" href="#/project/${encodeURIComponent(slug)}">← 返回项目</a>
-          <h1>${escapeHTML(unit)} · 对照阅读</h1>
-          <div class="sub">
-            ${escapeHTML(project.title)} ·
-            ${fmtInt(stats.paragraphs)} 段 ·
-            句数不一致 ${fmtInt(stats.sentence_mismatch_paragraphs)} 段
-          </div>
-        </div>
-        <div class="cmp-head-actions">
-          <div class="cmp-nav">
-            ${prev ? `<a class="btn btn-small" href="#/compare/${encodeURIComponent(slug)}/${encodeURIComponent(prev.id)}">← ${escapeHTML(prev.id)}</a>` : ""}
-            ${next ? `<a class="btn btn-small" href="#/compare/${encodeURIComponent(slug)}/${encodeURIComponent(next.id)}">${escapeHTML(next.id)} →</a>` : ""}
-          </div>
-          <div class="cmp-font" role="group" aria-label="字号">
-            <button type="button" data-font="s">小</button>
-            <button type="button" data-font="m" class="active">中</button>
-            <button type="button" data-font="l">大</button>
-          </div>
-          <div class="meta-text">点中文句高亮对应英文；编辑只改当前段</div>
-        </div>
-      </div>
-
-      <details class="cmp-export">
-        <summary><span>导出</span><span class="hint">tex / md / txt · 写入项目目录</span></summary>
-        <div class="cmp-export-row">
-          <label>格式
-            <select id="export-format">
-              <option value="tex">TeX</option>
-              <option value="md">Markdown</option>
-              <option value="txt">纯文本</option>
-            </select>
-          </label>
-          <label class="cmp-export-path">路径
-            <input id="export-path" type="text" value="${escapeHTML(state.compare.exportPath)}" spellcheck="false">
-          </label>
-          <button class="btn primary" type="button" id="export-run">导出</button>
-          <span class="note" id="export-result"></span>
-        </div>
-      </details>
-
-      <div id="cmp-status" class="note cmp-status" role="status"></div>
-
-      <div class="compare-head" aria-hidden="true">
-        <span>#</span><span>原文</span><span>译文</span>
-      </div>
-      <section id="compare-body" class="compare-body">
-        ${(data.paragraphs || []).map(compareRow).join("")}
-      </section>`;
-
-    $("#export-format").addEventListener("change", (event) => {
-      const format = event.target.value;
-      state.compare.exportPath = `exports/${unit}.${format}`;
-      $("#export-path").value = state.compare.exportPath;
-    });
-    $("#export-path").addEventListener("input", (event) => {
-      state.compare.exportPath = event.target.value;
-    });
-    $("#export-run").addEventListener("click", exportComparison);
-    $$(".cmp-font button").forEach((button) => {
-      button.addEventListener("click", () => {
-        $$(".cmp-font button").forEach((item) => item.classList.toggle("active", item === button));
-        const body = $("#compare-body");
-        body.classList.remove("font-s", "font-m", "font-l");
-        body.classList.add(`font-${button.dataset.font}`);
-      });
-    });
-    $("#compare-body").addEventListener("click", onCompareClick);
-    $("#compare-body").addEventListener("keydown", onCompareKeydown);
-  }
-
-  function onCompareClick(event) {
-    const editButton = event.target.closest("[data-edit]");
-    if (editButton) {
-      startCompareEdit(editButton.dataset.edit);
-      return;
-    }
-    const saveButton = event.target.closest("[data-save]");
-    if (saveButton) {
-      saveCompareParagraph(saveButton.dataset.save);
-      return;
-    }
-    const cancelButton = event.target.closest("[data-cancel]");
-    if (cancelButton) {
-      cancelCompareEdit(cancelButton.dataset.cancel);
-      return;
-    }
-    const sentence = event.target.closest(".cmp-sent");
-    if (sentence) highlightCompareSentence(sentence);
-  }
-
-  function onCompareKeydown(event) {
-    const textarea = event.target.closest("textarea[data-editor]");
-    if (!textarea) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      cancelCompareEdit(textarea.dataset.editor);
-    } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      saveCompareParagraph(textarea.dataset.editor);
-    }
-  }
-
-  function highlightCompareSentence(element) {
-    const { pid, side, idx } = element.dataset;
-    const paragraph = state.compare.data.paragraphs.find((p) => p.id === pid);
-    const row = element.closest(".cmp-row");
-    if (!paragraph || !row) return;
-    row.querySelectorAll(".cmp-sent.hl, .cmp-sent.active").forEach((el) => {
-      el.classList.remove("hl", "active");
-    });
-    element.classList.add("active");
-
-    const sourceIndexes = new Set();
-    const targetIndexes = new Set();
-    const map = paragraph.sentence_map || [];
-    if (side === "tgt") {
-      map.filter(([t]) => t === Number(idx)).forEach(([, s]) => sourceIndexes.add(s));
-      if (sourceIndexes.size === 0) {
-        (paragraph.source_sentences || []).forEach((_, i) => sourceIndexes.add(i));
-      }
-    } else {
-      map.filter(([, s]) => s === Number(idx)).forEach(([t]) => targetIndexes.add(t));
-      if (targetIndexes.size === 0) {
-        (paragraph.target_sentences || []).forEach((_, i) => targetIndexes.add(i));
-      }
-    }
-
-    row.querySelectorAll(".cmp-sent.src").forEach((el) => {
-      if (sourceIndexes.has(Number(el.dataset.idx))) el.classList.add("hl");
-    });
-    row.querySelectorAll(".cmp-sent.tgt").forEach((el) => {
-      if (targetIndexes.has(Number(el.dataset.idx))) el.classList.add("hl");
-    });
-
-    const mismatch = (paragraph.source_sentences || []).length !== (paragraph.target_sentences || []).length;
-    setCompareStatus(
-      mismatch
-        ? `第 ${Number(pid.slice(1))} 段中英句数不一致，按比例高亮，仅供参考。`
-        : `第 ${Number(pid.slice(1))} 段：已高亮对应句。`
-    );
-  }
-
-  function startCompareEdit(pid) {
-    const paragraph = state.compare.data.paragraphs.find((p) => p.id === pid);
-    const cell = document.querySelector(`[data-text="${pid}"]`);
-    if (!paragraph || !cell) return;
-    cell.innerHTML = `
-      <textarea class="cmp-editor" data-editor="${pid}" spellcheck="false">${escapeHTML(paragraph.target)}</textarea>
-      <div class="cmp-edit-actions">
-        <button class="btn btn-small primary" type="button" data-save="${pid}">保存</button>
-        <button class="btn btn-small" type="button" data-cancel="${pid}">取消</button>
-        <span class="note">Ctrl+Enter 保存</span>
-      </div>`;
-    cell.querySelector("textarea")?.focus();
-  }
-
-  function cancelCompareEdit(pid) {
-    const paragraph = state.compare.data.paragraphs.find((p) => p.id === pid);
-    const cell = document.querySelector(`[data-text="${pid}"]`);
-    if (paragraph && cell) cell.innerHTML = targetSentenceHtml(paragraph);
-  }
-
-  async function saveCompareParagraph(pid) {
-    const textarea = document.querySelector(`textarea[data-editor="${pid}"]`);
-    if (!textarea) return;
-    const { slug, unit } = state.compare;
-    setCompareStatus(`正在保存 ${pid}…`, "busy");
-    try {
-      const response = await fetch("/api/paragraph", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project: slug, unit, id: pid, target: textarea.value }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || `${response.status}`);
-      const data = await fetchJSON(compareUrl(slug, unit));
-      const scrollY = window.scrollY;
-      state.compare.data = data;
-      renderComparePage();
-      window.scrollTo(0, scrollY);
-      setCompareStatus(`已保存 ${pid}。`, "ok");
-    } catch (error) {
-      setCompareStatus(`保存失败：${error.message}`, "error");
-    }
-  }
-
-  async function exportComparison() {
-    const button = $("#export-run");
-    const result = $("#export-result");
-    const { slug, unit } = state.compare;
-    const format = $("#export-format").value;
-    const path = $("#export-path").value.trim();
-    if (button) button.disabled = true;
-    if (result) result.textContent = "导出中…";
-    try {
-      const response = await fetch("/api/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ project: slug, unit, format, path: path || null }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || `${response.status}`);
-      if (result) result.innerHTML = `已写入 <code>${escapeHTML(body.path)}</code>（${fmtInt(body.bytes)} 字节）`;
-    } catch (error) {
-      if (result) result.textContent = `导出失败：${error.message}`;
-    } finally {
-      if (button) button.disabled = false;
-    }
+    $("#app").innerHTML = `<section class="welcome"><h1>对照组件未加载</h1><p>请刷新页面重试。</p></section>`;
   }
 
   function bindBookExport(slug) {
@@ -1359,11 +1082,39 @@
 
   function render() {
     updateChrome();
-    const hash = location.hash.replace(/^#/, "") || "/";
+    const rawHash = location.hash.replace(/^#/, "") || "/";
+    const [hash, hashQuery = ""] = rawHash.split("?");
+    const hashParams = new URLSearchParams(hashQuery);
+
+    if (!hash.startsWith("/compare/")) {
+      document.body.classList.remove("immersive-mode", "cmp-target-only");
+      $("#cmp-immersive-hud")?.remove();
+    }
+
+    const qaMatch = hash.match(/^\/qa\/([^/]+)$/);
+    if (qaMatch) {
+      if (window.BabelQA?.render) {
+        window.BabelQA.render({ state, fetchJSON }, decodeURIComponent(qaMatch[1]));
+      }
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    const glossaryMatch = hash.match(/^\/glossary\/([^/]+)$/);
+    if (glossaryMatch) {
+      if (window.BabelGlossary?.render) {
+        window.BabelGlossary.render({ state, fetchJSON }, decodeURIComponent(glossaryMatch[1]));
+      }
+      window.scrollTo({ top: 0 });
+      return;
+    }
     const compareMatch = hash.match(/^\/compare\/([^/]+)\/([^/]+)$/);
     if (compareMatch) {
-      renderCompare(decodeURIComponent(compareMatch[1]), decodeURIComponent(compareMatch[2]));
-      window.scrollTo({ top: 0 });
+      renderCompare(
+        decodeURIComponent(compareMatch[1]),
+        decodeURIComponent(compareMatch[2]),
+        { pid: hashParams.get("pid") || "" },
+      );
+      if (!hashParams.get("pid")) window.scrollTo({ top: 0 });
       return;
     }
     const match = hash.match(/^\/project\/([^/]+)(?:\/([a-z]+))?$/);

@@ -1,8 +1,6 @@
 # 翻译工作区 · AI 协作约定
 
-本仓库是书籍/长文翻译工作区（工具链与模板）。每次会话开始，先读本文件与 `AGENTS.md`（agent 命令契约），再按任务读 `docs/` 对应文档。
-
-> 仓库不包含任何书籍原文或译文。项目目录 `projects/` 已被 `.gitignore` 忽略；不要把受版权保护的作品内容提交到公开仓库。
+本目录是书籍/长文翻译工作区。每次会话开始，先读本文件，再按任务读 `docs/` 对应文档。
 
 ## 语言与角色
 
@@ -27,6 +25,7 @@
 - **不合并、不删除脚注**；不把长引文改成转述。
 - 未确定处写 `%% TODO: 原因` 或 `\todo{…}`，不要硬译；终检前清零。
 - 不把英文长句一律拆成短句；保留限定语、逻辑层级、反讽的延迟效果。
+- **粗话、感叹词、俚语与英语成语必须译出灵动的中文口语神韵**：严禁把 `holy shit` 直译成“神圣的狗屎”、`for God's sake` 译成“看在上帝的份上”、`kiss my ass` 译成“亲我屁股”、`every X in the book` 译成“书里每一种 X”，也尽量避免“见鬼”“该死的”“我的上帝”等老式译制腔；按人物身份换成“我操”“拜托/求你了”“滚一边去”“天下所有的 X”等自然表达（详见 `docs/02-翻译规范.md` §8.4）。
 - 中文标点全角；引号“”；破折号——；省略号……；不手打中英文间空格。
 
 ## 文件约定
@@ -42,21 +41,20 @@
 
 ```powershell
 # 在项目目录
-..\..\scripts\build.ps1                  # 生成 + 编译 + 检查
-..\..\scripts\build.ps1 -Clean -Open     # 完整重编并打开
+python ..\..\scripts\build.py --project .            # 生成 + 编译 + 检查（跨平台）
+..\..\scripts\build.ps1 -Clean -Open                 # PowerShell 完整重编并打开
 python ..\..\scripts\check.py --project . --summary
-python ..\..\scripts\check.py --project . --json
-python ..\..\scripts\status.py --project . --json
-python ..\..\scripts\style.py --list
-python ..\..\scripts\style.py --apply academic-faithful --project .
-python ..\..\scripts\global_check.py --project .
+python ..\..\scripts\progress.py --project . --detail
+python ..\..\scripts\estimate.py --project . --detail
 python ..\..\scripts\term_candidates.py --project .
 python ..\..\scripts\prepare.py --project .
-python ..\..\scripts\backmatter.py --project .
+python ..\..\scripts\export.py --project . --format epub
+
+# 在工作区根目录
+python -m unittest discover -s tests -v              # 运行结构、宏与看板回归测试
 ```
 
 - 构建成功看 `dist/<slug>.pdf`；PDF 被占用时会写时间戳副本。
-- macOS/Linux 用根目录的 `./build.sh`，或 `python3 scripts/build.py`；参数与 PowerShell 一致，详见 `docs/07-跨平台.md`。
 - 质量检查退出码：0 无错误，1 有阻断性错误（A2/A4/A5/A6/A11/A12）。
 
 ## 质量门（简化版）
@@ -70,9 +68,20 @@ python ..\..\scripts\backmatter.py --project .
 | 润色 | 朗读通过；无翻译腔；风格与 `style.md` 一致 |
 | 终检 | `check.py` 无错误；PDF 目视检查通过 |
 
+## 项目状态
+
+- `projects/everything-was-forever/` — Yurchak 专著。原文已抽取（15 文件、117k 词、376 注、23 图）；**正文第 1—7 章与结论已全部初译完成**（186,665 字，原注 376/376，23 图），致谢与献词已译；术语表 212 条（211 条 final，仅 Generation P 待定）；PDF 377 页（含参考文献与索引）；正文、结论、致谢已完成双语审校、单语润色与文本终检。下一步：确认版权/出版社信息，终版定稿。
+- `projects/leeds-cybernetic-fugue/` — Leeds 论文，版本 0.9 校样，59 页；待补译者署名与版权后升 1.0。
+- `projects/acid-communism/` — Mark Fisher / Matt Colquhoun, *Acid Communism*（Radical Reprint #13, 2020；Anti-Copyright）。原稿归档于 `source/original/`；导读与 Fisher 未完成导论完成初译、独立审校与润色，版本 0.3，37 页。
+- `projects/simple-macroeconomics-ai/` — Daron Acemoglu, *The Simple Macroeconomics of AI*（NBER WP 32487, 2024）。全文（正文 4 节、在线附录、33 条脚注、3 图、2 表）初译完成，28,267 字；术语 94 条；版本 0.2，PDF 80 页。已过自动检查与独立双语复核（A 类零），待单语润色。
+- `projects/ai-mass-unemployment-ubi/` — Frank Schmid, *Artificial Intelligence, Mass Unemployment, and the Optimal Financing of Universal Basic Income*（2026-11-08 版）。全文（10 节、附录 A—C、25 条脚注、2 图、4 表）初译完成，24,173 字；术语 157 条；版本 0.2，PDF 101 页。已过自动检查与独立双语复核（修订阈值符号及 2 项术语），待单语润色。
+- `projects/white-noise/` — Don DeLillo, *White Noise*（Viking, 1985）。PDF 转档抽取为 40 章、101,270 词；40/40 章已完成初译、审校、单语润色与终检（154,109 汉字），术语 158 条（136 final），译者署名“太空行者”；版本 1.0，PDF 331 页，`check.py` 0 错误 0 警告。
+- `projects/underworld/` — Don DeLillo, *Underworld*（Scribner, 1997）。MOBI 经 KindleUnpack 抽取，35 个文件、274,106 词；术语 370 条（368 final）；脚注 119 条（均为译者所加）；全书 34 个单元初译、审校、润色完成（约 413,000 字，序章至结论，含致谢与献词）；`ch03-01`、`ch03-03` 页序/残句已按原文复位；PDF 793 页，版本 1.0，`check.py` 零错误；已完成七轮全书行文顺化（清理英文语序、翻译腔与朗读卡点）；译者署名“太空行者”；待确认版权与出版信息。对照阅读与段落编辑用看板（`http://127.0.0.1:8787/`）。转换器见 `scripts/mobi_extract.py`。
+- `plugins/dsh-babel-notes/` — 巴别记 DSH 翻译工作流插件，npm 包 `dsh-babel-notes@0.1.1`。**该仓库的提交信息统一保留两条 `Co-Authored-By`：Claude Code 与 DeepSeek；不改写已有提交历史，新提交按此追加。**
+
 ## 环境注意
 
 - PowerShell 5.1 读取无 BOM 的 UTF-8 脚本会按 GBK 解码，导致中文注释破坏语法。**修改 `scripts/*.ps1` 后必须保存为 UTF-8 with BOM**。
-- Python 脚本以标准库为主；PDF/HTML 抽取可选 MarkItDown、PyMuPDF，需用非隔离模式（不要加 `-I`）。
+- Python 脚本用标准库，运行时建议 `python -I`；需要第三方库（如 PyMuPDF 预览）时用非隔离模式。
 - 编译必须 XeLaTeX；不要用 pdfLaTeX。
-- 系统 Noto SC 是可变字体，xdvipdfmx 无法嵌入；Windows 正文用 SimSun/SimHei，macOS/Linux 模板会自动回退到 Songti SC / Noto CJK / Fandol。
+- 系统 Noto SC 是可变字体，xdvipdfmx 无法嵌入；正文用 SimSun/SimHei。

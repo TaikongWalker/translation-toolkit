@@ -5,7 +5,7 @@
 支持：
     .epub .pdf .txt .text .md .markdown
     .html .htm .xhtml .docx .odt .rtf .fb2
-    .mobi .azw3 .azw（需安装 Calibre 的 ebook-convert）
+    .mobi .azw3 .azw（优先 python mobi / KindleUnpack，否则 Calibre ebook-convert）
 
 输出与 epub_extract.py 一致：source/*.md、source/frontmatter/*.md、
 source/manifest.csv。脚注、图片、表格的保留程度取决于输入格式，详见
@@ -615,12 +615,32 @@ def extract_epub(path: Path, out: Path, clean: bool) -> tuple[list[dict], str]:
     return read_manifest(out), "epub"
 
 
+def has_python_mobi() -> bool:
+    return (SCRIPT_DIR / "mobi_extract.py").exists() and (
+        importlib.util.find_spec("mobi") is not None
+    )
+
+
 def extract_ebook(path: Path, out: Path, clean: bool) -> tuple[list[dict], str]:
+    if has_python_mobi():
+        cmd = [sys.executable, str(SCRIPT_DIR / "mobi_extract.py"),
+               "--mobi", str(path), "--out", str(out)]
+        if clean:
+            cmd.append("--clean")
+        proc = subprocess.run(cmd, capture_output=True)
+        if proc.returncode == 0:
+            return read_manifest(out), "mobi"
+        mobi_err = (proc.stderr.decode("utf-8", "replace").strip()
+                    or proc.stdout.decode("utf-8", "replace").strip())
+    else:
+        mobi_err = ""
+
     converter = shutil.which("ebook-convert")
     if not converter:
+        detail = f"（mobi_extract 失败：{mobi_err[-300:]}）" if mobi_err else ""
         raise RuntimeError(
-            "MOBI/AZW3 需要 Calibre 的 ebook-convert；请安装 Calibre，"
-            "或先用其转换为 EPUB/TXT 再抽取。"
+            "MOBI/AZW3 需要安装 Python 包 `mobi`（pip install mobi）或 Calibre 的 ebook-convert"
+            + detail
         )
     with tempfile.TemporaryDirectory() as tmp:
         epub = Path(tmp) / "converted.epub"
@@ -659,10 +679,11 @@ def format_info() -> list[dict]:
             if not ok:
                 notes += "；当前后端均不可用"
         else:
-            available = bool(ebook)
-            notes = "需要 Calibre ebook-convert"
-            if not ebook:
-                notes += "；当前不可用"
+            py_mobi = has_python_mobi()
+            available = bool(py_mobi or ebook)
+            notes = "优先 python mobi（KindleUnpack），否则 Calibre ebook-convert"
+            if not available:
+                notes += "；当前均不可用"
         rows.append({"extension": ext, "kind": kind,
                      "available": available, "notes": notes})
     return rows

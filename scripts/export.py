@@ -392,8 +392,8 @@ def main() -> int:
     if args.out_dir:
         out_dir = Path(args.out_dir).resolve()
     elif project.parent.name == "projects":
-        # 工作区结构：<workspace>/projects/<slug> → <workspace>/成品/<slug>
-        out_dir = project.parent.parent / "成品" / slug
+        # 工作区结构：<workspace>/projects/<slug> → <workspace>/deliverables/<slug>
+        out_dir = project.parent.parent / "deliverables" / slug
     else:
         out_dir = project / "dist"
     out_dir.mkdir(parents=True, exist_ok=True)

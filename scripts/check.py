@@ -37,7 +37,20 @@ SEVERITY = {
     "A10": INFO,
     "A11": ERROR,
     "A12": ERROR,
+    "A13": WARN,
 }
+
+# 常见粗话、感叹词与英语习语的字面硬直译 / 译制腔模式（规则 A13）
+LITERAL_SLANG_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"神圣的(?:狗屎|屎|母牛|牛|基督)"), "疑似 holy shit/cow 等字面硬译，建议换为“我操/妈呀/我靠”等口语"),
+    (re.compile(r"公牛屎|马屎|鸡屎|屎皇帝"), "疑似 bullshit/horseshit/king shit 硬译，建议换为“扯淡/鬼话/天王老子”"),
+    (re.compile(r"(?:高尚|彻底|完全)的狗屎|狗屎不如|狗屎一样的"), "疑似 idiomatic shit 硬译，建议按语境改为“臭讲究/纯垃圾/孙子/屁点”"),
+    (re.compile(r"(?:亲|吻)[^，。“”！？；\n]{0,3}屁股"), "疑似 kiss sb's ass 硬译，建议换为“滚一边去/不伺候了/拍马屁”"),
+    (re.compile(r"看在(?:上帝|基督|老天|老天爷|彼得|天堂)的份上"), "疑似 for God's/Christ's sake 译制腔，建议换为“拜托/行行好/求你了”"),
+    (re.compile(r"万能的(?:上帝|基督)啊|我的上帝啊?"), "疑似 God almighty / my God 译制腔，建议换为“老天爷啊/我的天”"),
+    (re.compile(r"书里每一种"), "疑似 every X in the book 硬译，建议换为“天下所有的/能想到的每一种”"),
+    (re.compile(r"还活着，还能踢"), "疑似 alive and kicking 硬译，建议换为“还活蹦乱跳”"),
+]
 
 CATEGORIES = {"人名", "地名", "机构", "作品", "术语", "其他"}
 
@@ -122,7 +135,7 @@ def chapter_pairs(project: Path) -> list[tuple[str, Path, Path | None]]:
             pairs.append((stem, src, target))
     # 反向：有 tex 但无 md（排除示例章/试译章）
     for tex in sorted(chapters_dir.glob("*.tex")) if chapters_dir.exists() else []:
-        if re.match(r"ch\d+$", tex.stem) and not (source_dir / f"{tex.stem}.md").exists():
+        if re.match(r"ch\d+(?:-\d+)?$", tex.stem) and not (source_dir / f"{tex.stem}.md").exists():
             pairs.append((tex.stem, None, tex))
     return pairs
 
@@ -131,22 +144,12 @@ def chapter_pairs(project: Path) -> list[tuple[str, Path, Path | None]]:
 # 检查
 # ----------------------------------------------------------------------
 class Checker:
-    def __init__(self, project: Path, summary: bool, max_details: int,
-                 json_mode: bool = False, compact: bool = False,
-                 issue_offset: int = 0, issue_limit: int = 0,
-                 omit_issues: bool = False):
+    def __init__(self, project: Path, summary: bool, max_details: int):
         self.project = project
         self.summary = summary
         self.max_details = max_details
-        self.json_mode = json_mode
-        self.compact = compact
-        self.issue_offset = issue_offset
-        self.issue_limit = issue_limit
-        self.omit_issues = omit_issues
         self.issues: list[tuple[str, str, str, str]] = []  # code, severity, where, message
         self.counts = {code: 0 for code in SEVERITY}
-        self.meta: dict = {}
-        self.term_count = 0
 
     def add(self, code: str, where: str, message: str) -> None:
         severity = SEVERITY[code]
@@ -277,54 +280,18 @@ class Checker:
                              f"疑似未翻译的英文（连续 {words} 词）："
                              f"{' '.join(run.split())[:90]}…")
 
+        # A13 粗话、感叹词与英语习语生硬直译 / 译制腔检查
+        for pat, advice in LITERAL_SLANG_PATTERNS:
+            for m in pat.finditer(visible):
+                self.add("A13", f"{where}:{line_of(visible, m.start())}",
+                         f"发现「{m.group(0)}」（{advice}）："
+                         f"{snippet(visible, m.start())}")
+
     # ---------------- 汇总 ----------------
     def report(self) -> int:
         by_sev = {sev: 0 for sev in (ERROR, WARN, INFO)}
         for code, severity, where, message in self.issues:
             by_sev[severity] += 1
-
-        exit_code = 1 if by_sev[ERROR] else 0
-        if self.json_mode:
-            total = len(self.issues)
-            start = max(0, self.issue_offset)
-            end = start + self.issue_limit if self.issue_limit else total
-            selected = self.issues[start:end]
-            if self.omit_issues:
-                selected = []
-            if self.compact:
-                selected = [
-                    (code, severity, where, message[:160])
-                    for code, severity, where, message in selected
-                ]
-            payload = {
-                "project": {
-                    "title": self.meta.get("title", self.project.name),
-                    "path": str(self.project),
-                    "slug": self.meta.get("slug", ""),
-                },
-                "terms": self.term_count,
-                "summary": {
-                    "error": by_sev[ERROR],
-                    "warn": by_sev[WARN],
-                    "info": by_sev[INFO],
-                },
-                "counts": {code: n for code, n in sorted(self.counts.items()) if n},
-                "issues": [
-                    {"code": code, "severity": severity,
-                     "where": where, "message": message}
-                    for code, severity, where, message in selected
-                ],
-                "issue_page": {
-                    "total": total,
-                    "offset": start,
-                    "returned": len(selected),
-                    "has_more": start + len(selected) < total,
-                },
-                "ok": exit_code == 0,
-                "exit_code": exit_code,
-            }
-            print(json.dumps(payload, ensure_ascii=False, indent=2))
-            return exit_code
 
         if not self.summary:
             current = None
@@ -357,74 +324,39 @@ def main() -> int:
     parser.add_argument("--summary", action="store_true", help="只输出汇总")
     parser.add_argument("--max-details", type=int, default=0,
                         help="每类最多显示条数（0 = 全部）")
-    parser.add_argument("--json", action="store_true",
-                        help="输出机器可读的 JSON（stdout 只有 JSON）")
-    parser.add_argument("--unit", default="",
-                        help="只检查一个单元（如 ch03、conclusion）")
-    parser.add_argument("--max-issues", type=int, default=0,
-                        help="JSON 模式最多返回多少条 issues（0 = 全部）")
-    parser.add_argument("--offset", type=int, default=0,
-                        help="JSON 模式 issues 的起始偏移")
-    parser.add_argument("--compact", action="store_true",
-                        help="JSON 模式截断每条 message 到 160 字，降低输出体积")
-    parser.add_argument("--omit-issues", action="store_true",
-                        help="JSON 模式只返回计数，不返回 issues 明细")
     args = parser.parse_args()
 
     project = Path(args.project).resolve()
     if not (project / "project.json").exists():
-        if args.json:
-            print(json.dumps({"ok": False, "exit_code": 1,
-                              "error": f"找不到 {project / 'project.json'}"},
-                             ensure_ascii=False, indent=2))
-        else:
-            print(f"[错误] 在 {project} 找不到 project.json")
+        print(f"[错误] 在 {project} 找不到 project.json")
         return 1
 
     try:
         meta = json.loads(read_text(project / "project.json"))
     except json.JSONDecodeError as exc:
-        if args.json:
-            print(json.dumps({"ok": False, "exit_code": 1,
-                              "error": f"project.json 无法解析：{exc}"},
-                             ensure_ascii=False, indent=2))
-        else:
-            print(f"[错误] project.json 无法解析：{exc}")
+        print(f"[错误] project.json 无法解析：{exc}")
         return 1
 
-    if not args.json:
-        print(f"项目：{meta.get('title', project.name)}")
-        print(f"目录：{project}")
-        print("-" * 60)
+    print(f"项目：{meta.get('title', project.name)}")
+    print(f"目录：{project}")
+    print("-" * 60)
 
-    checker = Checker(project, args.summary, args.max_details,
-                      json_mode=args.json, compact=args.compact,
-                      issue_offset=args.offset, issue_limit=args.max_issues,
-                      omit_issues=args.omit_issues)
-    checker.meta = meta
+    checker = Checker(project, args.summary, args.max_details)
     terms = load_terms(project / "glossary" / "terms.csv")
-    checker.term_count = len(terms)
-    if not args.json:
-        print(f"术语表：{len(terms)} 条")
+    print(f"术语表：{len(terms)} 条")
     checker.check_glossary(terms)
 
     pairs = chapter_pairs(project)
-    if args.unit:
-        pairs = [p for p in pairs if p[0] == args.unit]
-        if not pairs and not args.json:
-            print(f"[提示] 没有找到单元 {args.unit}")
-    if not pairs and not args.json and not args.unit:
+    if not pairs:
         print("[提示] 未找到 source/*.md 与 chapters/*.tex 的对应关系，跳过章节检查。")
     for stem, src, tex in pairs:
         if tex is None:
             continue
-        if not args.json:
-            print(f"检查 {stem} …", end="\r")
+        print(f"检查 {stem} …", end="\r")
         checker.check_chapter(stem, src, tex, terms)
-    if not args.json:
-        print(" " * 40, end="\r")
+    print(" " * 40, end="\r")
 
-    if args.max_details and not args.summary and not args.json:
+    if args.max_details and not args.summary:
         # 按类别截断，避免刷屏
         limited = []
         seen = {}

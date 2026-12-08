@@ -51,6 +51,41 @@ try:
 except ImportError:  # 旧版安装可能没有 align.py
     align_mod = None
 
+try:
+    import compare_service as cmp_service  # type: ignore
+except ImportError:
+    cmp_service = None
+
+try:
+    import llm_service as llm_mod  # type: ignore
+except ImportError:
+    llm_mod = None
+
+try:
+    import glossary_service as glossary_mod  # type: ignore
+except ImportError:
+    glossary_mod = None
+
+try:
+    import qa_service as qa_mod  # type: ignore
+except ImportError:
+    qa_mod = None
+
+from _common import (  # noqa: E402
+    BODY_STEM,
+    CJK,
+    NOT_STARTED,
+    STRUCT_LINE as STRUCT,
+    WORDS,
+    as_int,
+    cjk_count,
+    load_json,
+    norm_stem,
+    read_csv_rows,
+    read_text,
+    word_count,
+)
+
 ESTIMATE_DEFAULTS = {
     "budget": 6000,
     "concurrency": 10,
@@ -59,11 +94,6 @@ ESTIMATE_DEFAULTS = {
     "passes": 1,
     "compare": "5,10,20",
 }
-
-CJK = re.compile(r"[\u4e00-\u9fff]")
-WORDS = re.compile(r"[A-Za-z][A-Za-z'’\-]*")
-BODY_STEM = re.compile(r"^(?:ch\d+(?:-\d+)?|conclusion)$", re.IGNORECASE)
-NOT_STARTED = {"", "未译", "待译", "todo", "pending", "未开始"}
 
 try:
     import pymupdf  # type: ignore
@@ -76,47 +106,8 @@ except ImportError:
     PdfReader = None
 
 
-def read_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig", errors="replace")
-
-
-def load_json(path: Path, default):
-    if not path.exists():
-        return default
-    try:
-        return json.loads(read_text(path))
-    except (json.JSONDecodeError, OSError):
-        return default
-
-
-def as_int(value) -> int:
-    digits = re.sub(r"[^\d]", "", str(value or ""))
-    return int(digits) if digits else 0
-
-
-def word_count(text: str) -> int:
-    return len(WORDS.findall(text))
-
-
-def cjk_count(text: str) -> int:
-    return len(CJK.findall(text))
-
-
-def norm_stem(value: str) -> str:
-    value = (value or "").strip()
-    match = re.fullmatch(r"ch(\d+)(?:-(\d+))?", value, re.IGNORECASE)
-    if match:
-        parts = [f"{int(part):02d}" for part in match.groups() if part is not None]
-        return "ch" + "-".join(parts)
-    return value
-
-
 def progress_rows(project: Path) -> list[dict]:
-    path = project / "notes" / "progress.csv"
-    if not path.exists():
-        return []
-    with path.open(encoding="utf-8-sig", newline="") as fh:
-        return list(csv.DictReader(fh))
+    return read_csv_rows(project / "notes" / "progress.csv")
 
 
 def index_progress(rows: list[dict]) -> dict[str, dict]:
@@ -764,9 +755,10 @@ def build_workspace_data(workspace: Path) -> dict:
 
 
 UNIT_RE = re.compile(r"^(?:ch\d+(?:-\d+)?|conclusion)$", re.IGNORECASE)
-PROJECT_SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+PROJECT_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 ALLOWED_EXPORTS = {"tex", "md", "txt"}
-STRUCT = re.compile(r"^\\(?:chapter\*?|markboth|part|addcontentsline)\b")
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+WRITE_LOCK = threading.RLock()
 
 
 def resolve_project(workspace: Path, slug: str) -> Path:
@@ -775,7 +767,7 @@ def resolve_project(workspace: Path, slug: str) -> Path:
         raise ValueError("项目名不合法")
     root = (workspace / "projects").resolve()
     project = (root / slug).resolve()
-    if project != root and root not in project.parents:
+    if project == root or root not in project.parents:
         raise ValueError("项目路径越界")
     if not project.is_dir():
         raise FileNotFoundError(f"项目不存在：{slug}")
@@ -797,111 +789,67 @@ def resolve_unit(unit: str, project: Path, need_source: bool = True) -> tuple[Pa
 
 def tex_inline(text: str) -> str:
     """把译文里的常见行内命令转成对照页可读文本。"""
-    def note(match: re.Match) -> str:
-        return "〔" + match.group(1) + "〕"
-
-    text = re.sub(r"\\zhu\s*\{([^{}]*)\}", note, text)
+    if cmp_service is not None:
+        return cmp_service.clean_tex_plain(text)
+    text = re.sub(r"\\zhu\s*\{([^{}]*)\}", lambda m: "〔" + m.group(1) + "〕", text)
     text = re.sub(r"\\(?:emph|textit|textbf|textsc|texttt)\s*\{([^{}]*)\}", r"\1", text)
-    text = text.replace("\\%", "%").replace("\\&", "&").replace("\\_", "_")
-    text = text.replace("\\#", "#").replace("\\$", "$")
     text = re.sub(r"\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?", "", text)
-    text = text.replace("{", "").replace("}", "")
-    text = text.replace("~", " ")
-    text = text.replace("---", "—").replace("--", "–")
-    return text
+    return text.replace("{", "").replace("}", "").replace("~", " ")
 
 
 def paragraph_spans(text: str) -> list[dict]:
-    """返回译文正文段落在原文件中的字符区间。
-
-    切分口径与 scripts/align.py 的 split_target 一致：按空行分块，
-    去掉 `\\chapter` / `\\markboth` / `\\part` 等结构行。
-    """
-    spans = []
-    start = 0
-    for match in re.finditer(r"\n[ \t\r]*\n", text):
-        spans.append((start, match.start()))
-        start = match.end()
-    spans.append((start, len(text)))
-
-    out = []
-    for block_start, block_end in spans:
-        first = None
-        last = None
-        for line in re.finditer(r"[^\n]*\n?", text[block_start:block_end]):
-            raw = line.group(0)
-            if not raw.strip():
-                continue
-            line_start = block_start + line.start()
-            if STRUCT.match(raw.strip()):
-                if first is not None:
-                    raise ValueError("结构行夹在段落中，无法安全编辑")
-                continue
-            if first is None:
-                first = line_start
-            last = block_start + line.end()
-        if first is None or last is None:
-            continue
-        body = text[first:last].rstrip()
-        out.append({"start": first, "end": first + len(body), "raw": body})
-    return out
+    """返回译文正文段落在原文件中的字符区间（与 align.target_paragraph_spans 同源）。"""
+    if align_mod is not None and hasattr(align_mod, "target_paragraph_spans"):
+        return align_mod.target_paragraph_spans(text)
+    raise RuntimeError("缺少 scripts/align.py")
 
 
 def build_alignment(project: Path, unit: str) -> dict:
-    if align_mod is None:
-        raise RuntimeError("缺少 scripts/align.py，无法生成对照数据")
-    data = align_mod.build_unit(project, unit)
-    out_dir = project / "notes" / "alignment"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"{unit}.json").write_text(
-        json.dumps(data, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    for paragraph in data.get("paragraphs", []):
-        paragraph["target_display"] = tex_inline(paragraph.get("target", ""))
-        paragraph["target_sentences_display"] = [
-            tex_inline(sentence) for sentence in paragraph.get("target_sentences", [])
-        ]
-        paragraph["source_sentences_display"] = paragraph.get("source_sentences", [])
-    return data
+    if cmp_service is None:
+        raise RuntimeError("缺少 scripts/compare_service.py，无法生成对照数据")
+    return cmp_service.build_enriched_alignment(project, unit, write_lock=WRITE_LOCK)
 
 
-def save_paragraph(project: Path, unit: str, paragraph_id: str, new_text: str) -> dict:
-    match = re.fullmatch(r"p(\d{4,})", paragraph_id or "")
-    if not match:
-        raise ValueError("段落 ID 不合法")
-    index = int(match.group(1)) - 1
-    new_text = (new_text or "").strip()
-    if not new_text:
-        raise ValueError("段落不能为空")
-    if re.search(r"\n[ \t\r]*\n", new_text):
-        raise ValueError("段落内不能有空行；需要拆段请直接改 tex 文件")
-    if new_text.count("{") != new_text.count("}"):
-        raise ValueError("花括号不平衡，未保存")
-    if "\\zhu" in new_text and re.search(r"\\zhu\s*\{[^{}]*\{", new_text):
-        raise ValueError("译者注里不能再嵌套花括号")
-
+def save_paragraph(
+    project: Path,
+    unit: str,
+    paragraph_id: str,
+    new_text: str,
+    allow_split: bool = False,
+    sentence_index: int | None = None,
+) -> dict:
+    if cmp_service is None:
+        raise RuntimeError("缺少 scripts/compare_service.py")
     _, target = resolve_unit(unit, project, need_source=False)
-    text = target.read_text(encoding="utf-8", errors="replace")
-    spans = paragraph_spans(text)
-    if not 0 <= index < len(spans):
-        raise ValueError(f"找不到段落 {paragraph_id}（共 {len(spans)} 段）")
-    span = spans[index]
+    if sentence_index is not None:
+        return cmp_service.replace_sentence_in_paragraph(
+            project, unit, target, paragraph_id, sentence_index, new_text, write_lock=WRITE_LOCK
+        )
+    return cmp_service.save_paragraph_tex(
+        project, unit, target, paragraph_id, new_text, allow_split=allow_split, write_lock=WRITE_LOCK
+    )
 
-    backup_dir = project / "notes" / "archive"
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    backup = backup_dir / f"{unit}-pre-compare.tex"
-    if not backup.exists():
-        shutil.copyfile(target, backup)
 
-    text = text[:span["start"]] + new_text + text[span["end"]:]
-    target.write_text(text, encoding="utf-8", newline="")
-    data = build_alignment(project, unit)
+def build_project_pdf(project: Path) -> dict:
+    """调用 scripts/build.py 编译当前项目 PDF，返回页数与在线预览 URL。"""
+    script = SCRIPT_DIR / "build.py"
+    if not script.exists():
+        raise RuntimeError("缺少 scripts/build.py")
+    proc = subprocess.run(
+        [sys.executable, str(script), "--project", str(project), "--no-check"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+    )
+    out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        raise RuntimeError(out[-1200:] or f"PDF 编译失败（退出码 {proc.returncode}）")
+    m = re.search(r"\[OK\] PDF: .*?\((\d+|\?) pages\)", out)
+    pages = int(m.group(1)) if m and m.group(1).isdigit() else None
+    ts = int(datetime.now().timestamp())
     return {
         "ok": True,
-        "unit": unit,
-        "stats": data["stats"],
-        "target_sha256": data["target_sha256"],
+        "pages": pages,
+        "pdf_url": f"/api/pdf?project={project.name}&t={ts}",
+        "output": out[-1200:],
     }
 
 
@@ -1017,10 +965,28 @@ def import_project(workspace: Path, payload: dict) -> dict:
 
 class DashboardHandler(SimpleHTTPRequestHandler):
     workspace: Path
-    write_lock = threading.Lock()
+    write_lock = WRITE_LOCK
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(DASHBOARD_DIR), **kwargs)
+
+    def is_same_origin(self) -> bool:
+        host = (self.headers.get("Host") or "").strip()
+        if host:
+            host_name = urlparse(f"http://{host}").hostname or ""
+            if host_name.lower() not in LOCAL_HOSTS:
+                return False
+        sec_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sec_site == "cross-site":
+            return False
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            if origin.lower() == "null":
+                return False
+            origin_host = (urlparse(origin).hostname or "").lower()
+            if origin_host not in LOCAL_HOSTS:
+                return False
+        return True
 
     def send_json(self, code: int, obj) -> None:
         payload = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -1052,8 +1018,91 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 slug = (query.get("project") or [""])[0]
                 unit = (query.get("unit") or [""])[0]
                 project = resolve_project(self.workspace, slug)
-                resolve_unit(unit, project)
+                resolve_unit(unit, project, need_source=False)
                 self.send_json(200, build_alignment(project, unit))
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/lookup":
+            try:
+                if cmp_service is None:
+                    raise RuntimeError("缺少 scripts/compare_service.py")
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                q = (query.get("q") or [""])[0]
+                unit = (query.get("unit") or [""])[0]
+                project = resolve_project(self.workspace, slug)
+                self.send_json(200, cmp_service.lookup_selection(project, q, current_unit=unit))
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/qa-scan":
+            try:
+                if qa_mod is None:
+                    raise RuntimeError("缺少 scripts/qa_service.py")
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                project = resolve_project(self.workspace, slug)
+                self.send_json(200, qa_mod.scan_project_qa(project))
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/glossary":
+            try:
+                if glossary_mod is None:
+                    raise RuntimeError("缺少 scripts/glossary_service.py")
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                project = resolve_project(self.workspace, slug)
+                self.send_json(200, glossary_mod.list_glossary(project, include_usage=True))
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/llm-config":
+            try:
+                if llm_mod is None:
+                    raise RuntimeError("缺少 scripts/llm_service.py")
+                self.send_json(200, llm_mod.public_llm_config(self.workspace))
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/pdf":
+            try:
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                project = resolve_project(self.workspace, slug)
+                meta = load_json(project / "project.json", {})
+                pdf_slug = str(meta.get("slug") or project.name)
+                pdf_path = project / "dist" / f"{pdf_slug}.pdf"
+                if not pdf_path.exists():
+                    pdfs = sorted((project / "dist").glob("*.pdf")) if (project / "dist").exists() else []
+                    if not pdfs:
+                        raise FileNotFoundError("尚未生成 PDF，请先点击「编译 PDF」")
+                    pdf_path = pdfs[0]
+                raw = pdf_path.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Disposition", f'inline; filename="{pdf_path.name}"')
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
             except FileNotFoundError as exc:
                 self.send_json(404, {"error": str(exc)})
             except ValueError as exc:
@@ -1107,17 +1156,24 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if not self.is_same_origin():
+            self.send_json(403, {"error": "拒绝跨站请求（仅允许本机同源访问）"})
+            return
         path = urlparse(self.path).path
         if path == "/api/paragraph":
             try:
                 body = self.read_json_body()
                 project = resolve_project(self.workspace, body.get("project", ""))
+                raw_si = body.get("sentence_index")
+                sent_idx = int(raw_si) if raw_si is not None and str(raw_si) != "" else None
                 with self.write_lock:
                     result = save_paragraph(
                         project,
                         str(body.get("unit", "")),
                         str(body.get("id", "")),
                         str(body.get("target", "")),
+                        allow_split=bool(body.get("allow_split", False)),
+                        sentence_index=sent_idx,
                     )
                 self.send_json(200, result)
             except FileNotFoundError as exc:
@@ -1126,6 +1182,399 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self.send_json(400, {"error": str(exc)})
             except Exception as exc:
                 self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/paragraph-merge":
+            try:
+                if cmp_service is None:
+                    raise RuntimeError("缺少 scripts/compare_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                unit = str(body.get("unit", ""))
+                _, target = resolve_unit(unit, project, need_source=False)
+                with self.write_lock:
+                    result = cmp_service.merge_with_next_paragraph(
+                        project, unit, target, str(body.get("id", "")), write_lock=self.write_lock
+                    )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/llm-polish":
+            try:
+                if llm_mod is None or cmp_service is None:
+                    raise RuntimeError("缺少 scripts/llm_service.py 或 scripts/compare_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                unit = str(body.get("unit", ""))
+                pid = str(body.get("id", ""))
+                scope = str(body.get("scope", "paragraph")).strip() or "paragraph"
+                style = str(body.get("style", "natural")).strip() or "natural"
+                instruction = str(body.get("instruction", ""))
+                previous_draft = str(body.get("previous_draft", ""))
+
+                meta = load_json(project / "project.json", {})
+                book_title = str(meta.get("title") or project.name)
+
+                src_txt = str(body.get("source_text") or "")
+                tgt_txt = str(body.get("target_text") or "")
+                glossary_hits: list[dict] = []
+                if unit and pid:
+                    try:
+                        resolve_unit(unit, project, need_source=False)
+                        al = build_alignment(project, unit)
+                        para = next((p for p in al.get("paragraphs", []) if p.get("id") == pid), None)
+                        if para:
+                            glossary_hits = para.get("terms", [])
+                            if not src_txt:
+                                src_txt = para.get("source", "")
+                            if not tgt_txt:
+                                tgt_txt = para.get("target", "")
+                    except Exception:
+                        pass
+
+                result = llm_mod.polish_text(
+                    workspace=self.workspace,
+                    source_text=src_txt,
+                    target_text=tgt_txt,
+                    scope=scope,
+                    style=style,
+                    instruction=instruction,
+                    book_title=book_title,
+                    glossary_hits=glossary_hits,
+                    previous_draft=previous_draft,
+                )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(502, {"error": str(exc)})
+            return
+        if path == "/api/build-pdf":
+            try:
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                with self.write_lock:
+                    result = build_project_pdf(project)
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except subprocess.TimeoutExpired:
+                self.send_json(504, {"error": "PDF 编译超时（超过 5 分钟）"})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/alignment-adjust":
+            try:
+                if cmp_service is None:
+                    raise RuntimeError("缺少 scripts/compare_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                unit = str(body.get("unit", ""))
+                resolve_unit(unit, project, need_source=False)
+                with self.write_lock:
+                    result = cmp_service.adjust_alignment_override(
+                        project=project,
+                        unit=unit,
+                        paragraph_id=str(body.get("id", "")),
+                        action=str(body.get("action", "")),
+                        write_lock=None,
+                    )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/note":
+            try:
+                if cmp_service is None:
+                    raise RuntimeError("缺少 scripts/compare_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                unit = str(body.get("unit", ""))
+                _, target = resolve_unit(unit, project, need_source=False)
+                raw_note_idx = body.get("note_index")
+                note_idx = int(raw_note_idx) if raw_note_idx is not None and str(raw_note_idx) != "" else None
+                raw_sent_idx = body.get("sentence_index")
+                sent_idx = int(raw_sent_idx) if raw_sent_idx is not None and str(raw_sent_idx) != "" else None
+                with self.write_lock:
+                    result = cmp_service.mutate_paragraph_note(
+                        project=project,
+                        unit=unit,
+                        target_path=target,
+                        paragraph_id=str(body.get("id", "")),
+                        action=str(body.get("action", "")),
+                        note_index=note_idx,
+                        content=str(body.get("content", "")),
+                        anchor=str(body.get("anchor", "")),
+                        sentence_index=sent_idx,
+                        kind=str(body.get("kind", "zhu")),
+                        write_lock=None,
+                    )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/qa-autofix":
+            try:
+                if qa_mod is None:
+                    raise RuntimeError("缺少 scripts/qa_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                units = body.get("units")
+                codes = body.get("codes")
+                unit_list = [str(u) for u in units] if isinstance(units, list) else None
+                code_list = [str(c) for c in codes] if isinstance(codes, list) else None
+                with self.write_lock:
+                    result = qa_mod.autofix_project_qa(project, units=unit_list, codes=code_list)
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/glossary/term":
+            try:
+                if glossary_mod is None:
+                    raise RuntimeError("缺少 scripts/glossary_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                with self.write_lock:
+                    result = glossary_mod.save_glossary_term(project, body)
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/glossary/delete":
+            try:
+                if glossary_mod is None:
+                    raise RuntimeError("缺少 scripts/glossary_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                raw_idx = body.get("row_index")
+                if raw_idx is None or str(raw_idx).strip() == "":
+                    raise ValueError("缺少 row_index")
+                with self.write_lock:
+                    result = glossary_mod.delete_glossary_term(project, int(raw_idx))
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/glossary/replace-preview":
+            try:
+                if glossary_mod is None:
+                    raise RuntimeError("缺少 scripts/glossary_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                units = body.get("units")
+                unit_list = [str(u) for u in units] if isinstance(units, list) else None
+                result = glossary_mod.preview_global_replace(
+                    project=project,
+                    find_text=str(body.get("find", "")),
+                    replace_text=str(body.get("replace", "")),
+                    units=unit_list,
+                    include_notes=bool(body.get("include_notes", True)),
+                )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/glossary/replace-apply":
+            try:
+                if glossary_mod is None:
+                    raise RuntimeError("缺少 scripts/glossary_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                units = body.get("units")
+                unit_list = [str(u) for u in units] if isinstance(units, list) else None
+                raw_idx = body.get("update_term_index")
+                term_idx = int(raw_idx) if raw_idx is not None and str(raw_idx).strip() != "" else None
+                with self.write_lock:
+                    result = glossary_mod.apply_global_replace(
+                        project=project,
+                        find_text=str(body.get("find", "")),
+                        replace_text=str(body.get("replace", "")),
+                        units=unit_list,
+                        include_notes=bool(body.get("include_notes", True)),
+                        update_term_index=term_idx,
+                        add_old_to_forbidden=bool(body.get("add_old_to_forbidden", False)),
+                    )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/term":
+            try:
+                if cmp_service is None:
+                    raise RuntimeError("缺少 scripts/compare_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                with self.write_lock:
+                    result = cmp_service.upsert_glossary_term(
+                        project=project,
+                        source=str(body.get("source", "")),
+                        target=str(body.get("target", "")),
+                        category=str(body.get("category", "术语")),
+                        status=str(body.get("status", "draft")),
+                        notes=str(body.get("notes", "")),
+                        first_seen=str(body.get("first_seen", "")),
+                    )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/unit-status":
+            try:
+                if cmp_service is None:
+                    raise RuntimeError("缺少 scripts/compare_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                unit = str(body.get("unit", ""))
+                resolve_unit(unit, project, need_source=False)
+                with self.write_lock:
+                    result = cmp_service.update_unit_status(
+                        project=project,
+                        unit=unit,
+                        status=str(body.get("status", "")),
+                    )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/qa-scan":
+            try:
+                if qa_mod is None:
+                    raise RuntimeError("缺少 scripts/qa_service.py")
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                project = resolve_project(self.workspace, slug)
+                self.send_json(200, qa_mod.scan_project_qa(project))
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/glossary":
+            try:
+                if glossary_mod is None:
+                    raise RuntimeError("缺少 scripts/glossary_service.py")
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                project = resolve_project(self.workspace, slug)
+                self.send_json(200, glossary_mod.list_glossary(project, include_usage=True))
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/llm-config":
+            try:
+                if llm_mod is None:
+                    raise RuntimeError("缺少 scripts/llm_service.py")
+                body = self.read_json_body()
+                with self.write_lock:
+                    result = llm_mod.save_llm_config(self.workspace, body)
+                self.send_json(200, result)
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/llm-translate":
+            try:
+                if llm_mod is None or cmp_service is None:
+                    raise RuntimeError("缺少 scripts/llm_service.py 或 scripts/compare_service.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                unit = str(body.get("unit", ""))
+                pid = str(body.get("id", ""))
+                selection = str(body.get("selection", "")).strip()
+                side = str(body.get("side", "src")).strip() or "src"
+
+                meta = load_json(project / "project.json", {})
+                book_title = str(meta.get("title") or project.name)
+
+                src_ctx = str(body.get("source_context") or "")
+                tgt_ctx = str(body.get("target_context") or "")
+                glossary_hits: list[dict] = []
+                if unit and pid and (not src_ctx or not tgt_ctx):
+                    try:
+                        resolve_unit(unit, project, need_source=False)
+                        al = build_alignment(project, unit)
+                        para = next((p for p in al.get("paragraphs", []) if p.get("id") == pid), None)
+                        if para:
+                            src_ctx = src_ctx or para.get("source", "")
+                            tgt_ctx = tgt_ctx or para.get("target_display", "")
+                            glossary_hits = para.get("terms", [])
+                    except Exception:
+                        pass
+                if not glossary_hits and selection:
+                    try:
+                        lk = cmp_service.lookup_selection(project, selection, current_unit=unit, limit=1)
+                        glossary_hits = lk.get("glossary", [])
+                    except Exception:
+                        pass
+
+                result = llm_mod.translate_selection(
+                    workspace=self.workspace,
+                    selection=selection,
+                    side=side,
+                    source_context=src_ctx,
+                    target_context=tgt_ctx,
+                    book_title=book_title,
+                    glossary_hits=glossary_hits,
+                )
+                self.send_json(200, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(502, {"error": str(exc)})
             return
         if path == "/api/import":
             try:

@@ -319,10 +319,8 @@ class ChapterConverter:
         return body
 
     def word_count(self) -> int:
-        text = "\n".join(self.body_text)
-        latin = len(re.findall(r"[A-Za-z][A-Za-z'’\-]*", text))
-        cjk = len(re.findall(r"[㐀-䶿一-鿿]", text))
-        return latin + cjk
+        return len(re.findall(r"[A-Za-z][A-Za-z'’\-]*",
+                              "\n".join(self.body_text)))
 
 
 # ----------------------------------------------------------------------

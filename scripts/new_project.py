@@ -42,7 +42,7 @@ def run(cmd: list[str]) -> int:
 
 
 def create(args: argparse.Namespace) -> int:
-    template = WORKSPACE / "_template"
+    template = WORKSPACE / "templates" / "project"
     target = WORKSPACE / "projects" / args.name
 
     if not template.is_dir():
@@ -131,7 +131,7 @@ def create(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="从 _template 新建翻译项目（跨平台）")
+    parser = argparse.ArgumentParser(description="从 templates/project 新建翻译项目（跨平台）")
     parser.add_argument("--name", required=True, help="项目目录名（小写 kebab-case）")
     parser.add_argument("--title", default="", help="书名")
     parser.add_argument("--subtitle", default="", help="副标题")

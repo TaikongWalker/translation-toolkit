@@ -1,26 +1,29 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""跨平台构建入口：生成元数据与术语表、编译 PDF、复制成品、运行质检。
+"""跨平台构建翻译项目 PDF（功能与 scripts/build.ps1 对齐）。
+
+流程：
+    1. prepare.py 生成 LaTeX 元信息、章序与术语对照表
+    2. backmatter.py 生成参考文献与索引（若存在 source/backmatter/）
+    3. latexmk -xelatex 编译 main.tex -> build/main.pdf
+    4. 复制到 dist/<slug>.pdf（被占用时回退时间戳副本）与 deliverables/<slug>/<slug>.pdf
+    5. check.py 执行自动质量检查（可用 --no-check 跳过，--strict 失败时返回非零退出码）
 
 用法：
     python scripts/build.py --project projects/my-book
-    python scripts/build.py --project projects/my-book --clean --open
-    python scripts/build.py --project projects/my-book --json
-
-Windows 上仍可使用 scripts/build.ps1；两者参数与输出保持一致。
+    python scripts/build.py --project . --clean --open
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
-import platform
 import re
 import shutil
 import subprocess
 import sys
-import time
 import webbrowser
 from pathlib import Path
 
@@ -28,230 +31,171 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 WORKSPACE = SCRIPT_DIR.parent
 
 
-class BuildError(Exception):
-    """构建过程中的可报告错误。"""
-
-    def __init__(self, message: str, log_tail: list[str] | None = None) -> None:
-        super().__init__(message)
-        self.log_tail = log_tail or []
+def step(msg: str) -> None:
+    print(f"\n==> {msg}", flush=True)
 
 
-def say(message: str) -> None:
-    print(message, flush=True)
-
-
-def step(message: str, as_json: bool) -> None:
-    if not as_json:
-        print(f"\n==> {message}", flush=True)
-
-
-def run(cmd: list[str], *, cwd: Path | None = None, capture: bool = False,
-        check: bool = False) -> subprocess.CompletedProcess:
-    """运行子进程；统一 UTF-8，避免 Windows 代码页干扰。"""
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    return subprocess.run(
-        cmd,
-        cwd=str(cwd) if cwd else None,
-        capture_output=True if capture else None,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-        check=check,
-    )
-
-
-def find_latexmk() -> str:
-    found = shutil.which("latexmk")
-    if found:
-        return found
-    raise BuildError(
-        "latexmk not found. Install TeX Live (Linux), MacTeX (macOS) or MiKTeX/TeX Live (Windows)."
-    )
-
-
-def open_path(path: Path) -> None:
-    system = platform.system()
-    try:
-        if system == "Windows":
-            os.startfile(str(path))  # type: ignore[attr-defined]
-        elif system == "Darwin":
-            subprocess.Popen(["open", str(path)])
+def open_file(path: Path) -> None:
+    if sys.platform == "win32":
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        opener = shutil.which("xdg-open")
+        if opener:
+            subprocess.Popen([opener, str(path)])
         else:
-            subprocess.Popen(["xdg-open", str(path)])
-    except OSError:
-        webbrowser.open(path.as_uri())
+            webbrowser.open(path.as_uri())
 
 
-def read_pages(log_path: Path) -> int | None:
+def parse_pages(log_path: Path) -> str:
     if not log_path.exists():
-        return None
+        return "?"
     text = log_path.read_text(encoding="utf-8", errors="replace")
     matches = re.findall(r"Output written on .*?\((\d+) pages?", text)
-    return int(matches[-1]) if matches else None
+    return matches[-1] if matches else "?"
 
 
-def copy_pdf(source: Path, target: Path) -> tuple[Path, bool]:
-    """复制 PDF；目标被占用时改写时间戳副本。返回 (最终路径, 是否改名)。"""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        shutil.copyfile(source, target)
-        return target, False
-    except PermissionError:
-        stamp = time.strftime("%Y%m%d-%H%M")
-        fallback = target.with_name(f"{target.stem}-{stamp}{target.suffix}")
-        shutil.copyfile(source, fallback)
-        return fallback, True
-
-
-def build(args: argparse.Namespace) -> int:
-    project = Path(args.project).expanduser().resolve()
+def build_project(
+    project: Path,
+    clean: bool = False,
+    open_after: bool = False,
+    no_check: bool = False,
+    strict: bool = False,
+) -> int:
+    project = project.resolve()
     main_tex = project / "main.tex"
     project_json = project / "project.json"
     if not main_tex.exists():
-        raise BuildError(f"main.tex not found in {project}")
+        print(f"[ERROR] main.tex not found in {project}")
+        return 1
     if not project_json.exists():
-        raise BuildError(f"project.json not found in {project}")
-
-    slug = "book"
-    try:
-        meta = json.loads(project_json.read_text(encoding="utf-8-sig"))
-        slug = str(meta.get("slug") or slug)
-    except (json.JSONDecodeError, OSError):
-        if not args.json:
-            say("[WARN] Could not parse project.json; using 'book' as slug.")
-
-    if args.clean:
-        step("Clean build directory", args.json)
-        shutil.rmtree(project / "build", ignore_errors=True)
-
-    step("Prepare metadata and glossary", args.json)
-    proc = run([sys.executable, str(SCRIPT_DIR / "prepare.py"), "--project", str(project)],
-               capture=args.json)
-    if proc.returncode != 0:
-        raise BuildError(f"prepare.py failed (exit {proc.returncode})")
-    if not args.json and proc.stdout:
-        say(proc.stdout.rstrip())
-
-    step("Generate bibliography and index", args.json)
-    proc = run([sys.executable, str(SCRIPT_DIR / "backmatter.py"), "--project", str(project)],
-               capture=args.json)
-    if proc.returncode != 0 and not args.json:
-        say("[WARN] backmatter.py failed; bibliography/index may be stale.")
-    elif not args.json and proc.stdout:
-        say(proc.stdout.rstrip())
-
-    (project / "build").mkdir(parents=True, exist_ok=True)
-
-    step("Compile with XeLaTeX (latexmk)", args.json)
-    latexmk = find_latexmk()
-    cmd = [
-        latexmk, "-xelatex", "-interaction=nonstopmode", "-halt-on-error",
-        "-file-line-error", "-synctex=1", "-outdir=build", "main.tex",
-    ]
-    proc = run(cmd, cwd=project, capture=args.json)
-    if not args.json and proc.stdout:
-        say(proc.stdout.rstrip())
-    if not args.json and proc.stderr:
-        say(proc.stderr.rstrip())
-
-    pdf_source = project / "build" / "main.pdf"
-    if proc.returncode != 0 or not pdf_source.exists():
-        log = project / "build" / "main.log"
-        tail: list[str] = []
-        if log.exists():
-            tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]
-        if args.json:
-            raise BuildError(
-                f"LaTeX compilation failed (exit {proc.returncode})", log_tail=tail,
-            )
-        say(f"[ERROR] LaTeX compilation failed (exit {proc.returncode}).")
-        if tail:
-            say("--- last 60 lines of main.log ---")
-            say("\n".join(tail))
+        print(f"[ERROR] project.json not found in {project}")
         return 1
 
-    step("Copy PDF to dist", args.json)
-    target, renamed = copy_pdf(pdf_source, project / "dist" / f"{slug}.pdf")
-    if renamed and not args.json:
-        say(f"[WARN] dist PDF is locked (open in a viewer); wrote {target} instead.")
-    pages = read_pages(project / "build" / "main.log")
-    if not args.json:
-        say(f"[OK] PDF: {target} ({pages if pages is not None else '?'} pages)")
+    slug = project.name or "book"
+    try:
+        meta = json.loads(project_json.read_text(encoding="utf-8-sig"))
+        if meta.get("slug"):
+            slug = str(meta["slug"])
+    except (OSError, json.JSONDecodeError):
+        print("[WARN] Could not parse project.json; using folder name as slug.")
 
-    step("Copy to deliverables", args.json)
-    product = WORKSPACE / "成品" / slug
-    product_pdf, _ = copy_pdf(pdf_source, product / f"{slug}.pdf")
-    if not args.json:
-        say(f"[OK] product: {product_pdf}")
+    build_dir = project / "build"
+    if clean and build_dir.exists():
+        step("Clean build directory")
+        shutil.rmtree(build_dir, ignore_errors=True)
 
-    check_code = 0
-    check_summary: dict | None = None
-    if not args.no_check:
-        step("Quality check", args.json)
-        if args.json:
-            proc = run([sys.executable, str(SCRIPT_DIR / "check.py"), "--project", str(project), "--json"],
-                       capture=True)
-            check_code = proc.returncode
-            try:
-                result = json.loads(proc.stdout)
-                check_summary = result.get("summary")
-            except json.JSONDecodeError:
-                check_summary = None
-        else:
-            proc = run([sys.executable, str(SCRIPT_DIR / "check.py"), "--project", str(project)])
-            check_code = proc.returncode
-            if proc.stdout:
-                say(proc.stdout.rstrip())
-        if check_code != 0 and not args.json:
-            say("[WARN] Quality check reported errors. Review the output above.")
+    step("Prepare metadata and glossary")
+    code = subprocess.run(
+        [sys.executable, str(SCRIPT_DIR / "prepare.py"), "--project", str(project)]
+    ).returncode
+    if code != 0:
+        print("[ERROR] prepare.py failed.")
+        return code
 
-    final_exit = check_code if args.strict else 0
+    step("Generate bibliography and index")
+    bm_code = subprocess.run(
+        [sys.executable, str(SCRIPT_DIR / "backmatter.py"), "--project", str(project)]
+    ).returncode
+    if bm_code != 0:
+        print("[WARN] backmatter.py failed; bibliography/index may be stale.")
 
-    if args.json:
-        payload = {
-            "ok": final_exit == 0,
-            "exit_code": final_exit,
-            "pdf": str(target),
-            "product": str(product_pdf),
-            "pages": pages,
-            "check": check_summary or {
-                "ok": check_code == 0,
-                "error": None,
-                "warn": None,
-                "info": None,
-            },
-        }
-        print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    build_dir.mkdir(parents=True, exist_ok=True)
 
-    if args.open:
-        open_path(target)
+    if not shutil.which("latexmk"):
+        print("[ERROR] latexmk not found on PATH. Install TeX Live / TinyTeX first.")
+        return 1
 
-    return final_exit
+    step("Compile with XeLaTeX (latexmk)")
+    latex_code = subprocess.run(
+        [
+            "latexmk",
+            "-xelatex",
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            "-file-line-error",
+            "-synctex=1",
+            "-outdir=build",
+            "main.tex",
+        ],
+        cwd=str(project),
+    ).returncode
+
+    pdf_source = build_dir / "main.pdf"
+    log_path = build_dir / "main.log"
+    if latex_code != 0 or not pdf_source.exists():
+        print(f"[ERROR] LaTeX compilation failed (exit {latex_code}).")
+        if log_path.exists():
+            print("--- last 60 lines of main.log ---")
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            print("\n".join(lines[-60:]))
+        return 1
+
+    step("Copy PDF to dist")
+    dist_dir = project / "dist"
+    dist_dir.mkdir(parents=True, exist_ok=True)
+    pdf_target = dist_dir / f"{slug}.pdf"
+    try:
+        shutil.copyfile(pdf_source, pdf_target)
+    except OSError:
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
+        pdf_target = dist_dir / f"{slug}-{stamp}.pdf"
+        shutil.copyfile(pdf_source, pdf_target)
+        print(f"[WARN] dist PDF is locked; wrote {pdf_target} instead.")
+
+    pages = parse_pages(log_path)
+    print(f"[OK] PDF: {pdf_target} ({pages} pages)")
+
+    deliverable_dir = WORKSPACE / "deliverables" / slug
+    deliverable_dir.mkdir(parents=True, exist_ok=True)
+    deliverable_pdf = deliverable_dir / f"{slug}.pdf"
+    try:
+        shutil.copyfile(pdf_source, deliverable_pdf)
+        print(f"[OK] Deliverable: {deliverable_pdf}")
+    except OSError as exc:
+        print(f"[WARN] Could not copy to deliverables/: {exc}")
+
+    if not no_check:
+        step("Quality check")
+        check_code = subprocess.run(
+            [sys.executable, str(SCRIPT_DIR / "check.py"), "--project", str(project)]
+        ).returncode
+        if check_code != 0:
+            print("[WARN] Quality check reported errors. Review the output above.")
+            if strict:
+                return check_code
+
+    if open_after:
+        open_file(pdf_target)
+
+    return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="构建翻译项目为 PDF（跨平台）")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+    parser = argparse.ArgumentParser(description="跨平台构建翻译项目 PDF")
     parser.add_argument("--project", "-p", default=".", help="项目目录，默认当前目录")
-    parser.add_argument("--clean", action="store_true", help="先清空 build/")
-    parser.add_argument("--open", action="store_true", help="构建后打开 PDF")
-    parser.add_argument("--no-check", action="store_true", help="跳过质检")
-    parser.add_argument("--strict", action="store_true", help="质检有错误时以非零退出")
-    parser.add_argument("--json", action="store_true", help="输出单行 JSON")
+    parser.add_argument("--clean", action="store_true", help="编译前清空 build/")
+    parser.add_argument("--open", action="store_true", help="构建成功后打开 PDF")
+    parser.add_argument("--no-check", action="store_true", help="跳过 check.py 质量检查")
+    parser.add_argument("--strict", action="store_true", help="质量检查不通过时返回非零退出码")
     args = parser.parse_args()
 
-    try:
-        return build(args)
-    except BuildError as exc:
-        if args.json:
-            payload = {"ok": False, "exit_code": 1, "error": str(exc)}
-            if exc.log_tail:
-                payload["log_tail"] = exc.log_tail
-            print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-        else:
-            print(f"[ERROR] {exc}")
+    target = Path(args.project)
+    if not target.exists():
+        print(f"[ERROR] Project path not found: {args.project}")
         return 1
+
+    return build_project(
+        target,
+        clean=args.clean,
+        open_after=args.open,
+        no_check=args.no_check,
+        strict=args.strict,
+    )
 
 
 if __name__ == "__main__":

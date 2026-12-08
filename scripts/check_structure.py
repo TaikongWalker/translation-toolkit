@@ -65,11 +65,10 @@ def main() -> int:
     if args.project:
         projects = [Path(args.project).resolve()]
     else:
-        projects_dir = ROOT / "projects"
         projects = sorted(
-            path for path in projects_dir.iterdir()
+            path for path in (ROOT / "projects").iterdir()
             if path.is_dir() and not path.name.startswith(".")
-        ) if projects_dir.is_dir() else []
+        )
 
     total = 0
     for project in projects:

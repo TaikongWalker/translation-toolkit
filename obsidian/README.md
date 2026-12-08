@@ -44,4 +44,4 @@ http://127.0.0.1:8787/#/compare/<slug>/<unit>
 - 只支持 vault 内的项目目录。
 - 不直接编辑正文；Phase 2 再做 Obsidian 原生双栏与句级高亮。
 
-设计说明见 [`../docs/10-Obsidian插件.md`](../docs/10-Obsidian插件.md)。
+后端数据契约与看板接口参见 [`../docs/05-前端需求.md`](../docs/05-前端需求.md) 与 [`../dashboard/README.md`](../dashboard/README.md)。

@@ -22,6 +22,7 @@
 % 献词（若已翻译）
 \IfFileExists{frontmatter/dedication.tex}
   {\cleardoublepage\input{frontmatter/dedication}}
+  {}
 
 \cleardoublepage
 \pagestyle{fancy}
@@ -30,6 +31,7 @@
 % 致谢（若已翻译）
 \IfFileExists{frontmatter/acknowledgments.tex}
   {\cleardoublepage\input{frontmatter/acknowledgments}}
+  {}
 
 \cleardoublepage
 \tableofcontents
@@ -43,8 +45,8 @@
 % ---------------- 后置部分 ----------------
 \backmatter
 \input{backmatter/glossary}
-\IfFileExists{backmatter/bibliography.tex}{\input{backmatter/bibliography}}
-\IfFileExists{backmatter/index.tex}{\input{backmatter/index}}
+\IfFileExists{backmatter/bibliography.tex}{\input{backmatter/bibliography}}{}
+\IfFileExists{backmatter/index.tex}{\input{backmatter/index}}{}
 \input{backmatter/afterword}
 
 \end{document}

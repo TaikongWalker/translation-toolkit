@@ -115,12 +115,12 @@ internal static class Program
             foreach (string dir in dirs)
             {
                 string trimmed = dir.Trim();
-                if (trimmed.Length == 0)
+                if (trimmed.Length == 0 || IsWindowsAppsStubDir(trimmed))
                 {
                     continue;
                 }
                 string candidate = Path.Combine(trimmed, name);
-                if (File.Exists(candidate))
+                if (IsUsablePython(candidate, ""))
                 {
                     return candidate;
                 }
@@ -130,12 +130,12 @@ internal static class Program
         foreach (string dir in dirs)
         {
             string trimmed = dir.Trim();
-            if (trimmed.Length == 0)
+            if (trimmed.Length == 0 || IsWindowsAppsStubDir(trimmed))
             {
                 continue;
             }
             string candidate = Path.Combine(trimmed, "py.exe");
-            if (File.Exists(candidate))
+            if (IsUsablePython(candidate, "-3 "))
             {
                 prefix = "-3 ";
                 return candidate;
@@ -143,6 +143,48 @@ internal static class Program
         }
 
         return null;
+    }
+
+    private static bool IsWindowsAppsStubDir(string dir)
+    {
+        string norm = dir.Replace('/', '\\').ToLowerInvariant();
+        return norm.Contains("\\microsoft\\windowsapps");
+    }
+
+    private static bool IsUsablePython(string exePath, string prefix)
+    {
+        try
+        {
+            if (!File.Exists(exePath))
+            {
+                return false;
+            }
+            var info = new FileInfo(exePath);
+            if (info.Length == 0)
+            {
+                return false;
+            }
+            var psi = new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = prefix + "-c \"import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using (var proc = Process.Start(psi))
+            {
+                if (proc == null || !proc.WaitForExit(3000))
+                {
+                    return false;
+                }
+                return proc.ExitCode == 0;
+            }
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static int FindFreePort()

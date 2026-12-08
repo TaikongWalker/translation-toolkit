@@ -74,7 +74,7 @@ def main() -> int:
                 "\\addcontentsline{toc}{chapter}{致谢}\n"
                 "\\markboth{致谢}{致谢}\n"
             )
-        elif re.fullmatch(r"ch\d+", stem) or stem == "conclusion":
+        elif re.fullmatch(r"ch\d+(?:-\d+)?", stem) or stem == "conclusion":
             target = chapters_dir / f"{stem}.tex"
             if stem == "conclusion":
                 chapter = (

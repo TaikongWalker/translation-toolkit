@@ -29,35 +29,25 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
-CJK = re.compile(r"[\u4e00-\u9fff]")
-WORDS = re.compile(r"[A-Za-z][A-Za-z'’\-]*")
-BODY_STEM = re.compile(r"^(?:ch\d+(?:-\d+)?|conclusion)$", re.IGNORECASE)
-NOT_STARTED = {"", "未译", "待译", "todo", "pending", "未开始"}
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-
-def read_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig", errors="replace")
-
-
-def cjk_count(text: str) -> int:
-    return len(CJK.findall(text))
-
-
-def word_count(text: str) -> int:
-    return len(WORDS.findall(text))
-
-
-def as_int(value: str | None) -> int:
-    digits = re.sub(r"[^\d]", "", value or "")
-    return int(digits) if digits else 0
+from _common import (  # noqa: E402
+    BODY_STEM,
+    CJK,
+    NOT_STARTED,
+    WORDS,
+    as_int,
+    cjk_count,
+    read_csv_rows,
+    read_text,
+    word_count,
+)
 
 
 def load_progress(project: Path) -> list[dict]:
-    path = project / "notes" / "progress.csv"
-    if not path.exists():
-        return []
-    with path.open(encoding="utf-8-sig", newline="") as fh:
-        return list(csv.DictReader(fh))
+    return read_csv_rows(project / "notes" / "progress.csv")
 
 
 def progress_by_stem(rows: list[dict]) -> dict[str, dict]:
@@ -349,7 +339,7 @@ def main() -> int:
     if args.project:
         projects = [Path(args.project).resolve()]
     else:
-        projects = sorted(p for p in projects_root.iterdir() if p.is_dir()) if projects_root.is_dir() else []
+        projects = sorted(p for p in projects_root.iterdir() if p.is_dir())
 
     stats_list = [project_stats(p) for p in projects]
 
