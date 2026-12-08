@@ -57,6 +57,21 @@ python -m unittest discover -s tests -v              # 运行结构、宏与看�
 - 构建成功看 `dist/<slug>.pdf`；PDF 被占用时会写时间戳副本。
 - 质量检查退出码：0 无错误，1 有阻断性错误（A2/A4/A5/A6/A11/A12）。
 
+## Git 提交与远端同步规范（强制）
+
+本工作区包含**三个独立 Git 仓库**，每次完成工具改造、插件同步、单章精修或质检里程碑后，必须立即检查并同步推送，**禁止长期积压未推的本地改动**：
+
+| 目录 | 远程仓库 | 职责边界 |
+|---|---|---|
+| `.`（工作区根） | `https://github.com/TaikongWalker/translation-toolkit.git` | 工具链（`dashboard/`、`scripts/`、`launcher/`、`obsidian/`、`docs/`、`templates/`、`tests/`）；**不含** `projects/` 书稿与 `dashboard/llm_config.json` |
+| `projects/underworld/` | `https://github.com/TaikongWalker/underworld-translation.git` | 《地下世界》全书译稿、术语表、备份与精修进度队列 |
+| `plugins/dsh-babel-notes/` | `https://github.com/TaikongWalker/dsh-babel-notes.git` | DSH 翻译工作流插件（新提交保留规定的两条 `Co-Authored-By`） |
+
+**执行清单**：
+1. 交付前统一检查三库状态：`git status -sb`、`git -C projects/underworld status -sb`、`git -C plugins/dsh-babel-notes status -sb`。
+2. 提交前先跑通 `python -m unittest discover -s tests -v`（工具链）或 `python scripts/check.py --project <proj> --summary`（译稿）。
+3. 提交后立即 `git push` 到对应仓库的 `origin/main`；严禁把 `projects/` 书稿推入 `translation-toolkit.git`，严禁提交密钥文件。
+
 ## 质量门（简化版）
 
 | 阶段 | 必须做到 |
