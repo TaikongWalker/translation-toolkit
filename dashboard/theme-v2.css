@@ -1,0 +1,258 @@
+/* 巴别记 · Editorial Studio 视觉主题 v2（叠加于 styles.css，零破坏现有交互） */
+
+:root {
+  --bg: #f5f1e8;
+  --surface: #fffdf8;
+  --surface-subtle: #faf6ee;
+  --text: #1f1d1a;
+  --muted: #6c675e;
+  --line: #e4ddd0;
+  --line-strong: #cfc4b2;
+  --accent: #a83e28;
+  --accent-soft: #f9ece8;
+  --blue: #275d8c;
+  --blue-soft: #eaf2f8;
+  --amber: #9c6216;
+  --amber-soft: #fbf2e1;
+  --radius: 8px;
+  --shadow-sm: 0 1px 2px rgba(28, 24, 18, 0.04), 0 4px 12px rgba(28, 24, 18, 0.03);
+  --shadow-md: 0 6px 24px rgba(28, 24, 18, 0.07);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-feature-settings: "kern" 1, "liga" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 顶栏：毛玻璃暖纸 + 巴别记品牌徽标 */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(255, 253, 248, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 24px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  display: block;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.brand:hover .brand-mark {
+  transform: translateY(-1px) scale(1.03);
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.brand-title {
+  font-family: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+
+.brand-sub {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+/* 主容器与卡片层次 */
+.wrap {
+  padding-top: 24px;
+}
+
+.panel,
+.summary-item,
+.report-card,
+.project-card,
+.welcome {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.summary-item {
+  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.summary-item:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.summary-value,
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-label {
+  letter-spacing: 0.03em;
+}
+
+/* 按钮与徽章精修 */
+.btn {
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: #b7a994;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.btn.primary {
+  background: #23201c;
+  border-color: #23201c;
+  color: #fffdf8;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: #38332d;
+  border-color: #38332d;
+}
+
+.btn.ai {
+  background: linear-gradient(135deg, #f3f7fb 0%, #f8f2ec 100%);
+  border-color: #c5d6e6;
+  color: var(--blue);
+}
+
+.btn.ai:hover:not(:disabled) {
+  background: linear-gradient(135deg, #e7f0f8 0%, #f5e9de 100%);
+  border-color: var(--blue);
+}
+
+.badge {
+  border-radius: 999px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* 标签页 */
+.tabs {
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+}
+
+.tab {
+  border-radius: 6px 6px 0 0;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+/* 双栏对照工作台：书稿呼吸感 */
+.cmp-toolbar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.compare-head {
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.compare-body {
+  background: var(--surface);
+  border-color: var(--line);
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.cmp-row {
+  border-bottom: 1px solid #ede7db;
+  transition: background 0.12s ease;
+}
+
+.cmp-row:hover {
+  background: #fcfaf4;
+}
+
+.cmp-row.focused {
+  background: #fdf9ef;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.cmp-num {
+  background: var(--surface-subtle);
+  border-right: 1px solid #ede7db;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.cmp-src {
+  border-right: 1px solid #ede7db;
+  color: #3a3731;
+}
+
+.cmp-tgt {
+  font-family: "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif;
+  color: var(--text);
+}
+
+.cmp-note-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #e7c2b7;
+  border-radius: 4px;
+  font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+}
+
+.cmp-note-badge:hover {
+  background: #f3ddd6;
+}
+
+/* 弹窗与浮层卡片 */
+.modal-card,
+.cmp-popover {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(24, 20, 14, 0.16);
+}
+
+.footer {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}

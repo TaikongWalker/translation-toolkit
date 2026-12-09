@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="巴别记 Babel Notes 标志">
+  <!-- 中轴青金书脊 -->
+  <rect x="122" y="28" width="12" height="200" rx="6" fill="#275D8C"/>
+
+  <!-- 左翼：原文巴别阶梯 -->
+  <rect x="26" y="178" width="82" height="26" rx="6" fill="#1F1D1A"/>
+  <rect x="42" y="136" width="66" height="26" rx="6" fill="#3B3731"/>
+  <rect x="58" y="94"  width="50" height="26" rx="6" fill="#635D53"/>
+  <rect x="74" y="52"  width="34" height="26" rx="6" fill="#8E867A"/>
+
+  <!-- 右翼：译文对开阶梯 -->
+  <rect x="148" y="178" width="82" height="26" rx="6" fill="#1F1D1A"/>
+  <rect x="148" y="136" width="66" height="26" rx="6" fill="#3B3731"/>
+  <rect x="148" y="94"  width="50" height="26" rx="6" fill="#635D53"/>
+
+  <!-- 顶层右跃朱砂译印 -->
+  <rect x="158" y="48" width="42" height="36" rx="7" fill="#B8442C"/>
+  <path d="M171 61 H187 M179 56 V76 M170 71 H188" stroke="#FFFDF8" stroke-width="3" stroke-linecap="round"/>
+</svg>
