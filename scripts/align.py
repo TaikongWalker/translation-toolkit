@@ -258,17 +258,27 @@ def extract_anchor_features(
 
 
 def content_anchor_bonus(s_feat: dict, t_feat: dict) -> float:
-    """计算源文与译文块之间的内容锚点匹配奖励（正数表示匹配度越高，越大越应扣减代价）。"""
+    """计算源文与译文块之间的内容锚点得分（正数=匹配，负数=独有强锚点错位惩罚）。"""
     bonus = 0.0
-    shared_terms = len(s_feat["terms"] & t_feat["terms"])
+    s_terms, t_terms = s_feat["terms"], t_feat["terms"]
+    shared_terms = len(s_terms & t_terms)
+    unmatched_terms = len(s_terms ^ t_terms)
     if shared_terms:
-        bonus += min(2.4, shared_terms * 0.95)
-    shared_nums = len(s_feat["nums"] & t_feat["nums"])
+        bonus += min(3.6, shared_terms * 1.15)
+    if unmatched_terms:
+        bonus -= min(2.4, unmatched_terms * 0.48)
+
+    s_nums, t_nums = s_feat["nums"], t_feat["nums"]
+    shared_nums = len(s_nums & t_nums)
+    unmatched_nums = len(s_nums ^ t_nums)
     if shared_nums:
-        bonus += min(1.6, shared_nums * 0.75)
+        bonus += min(2.4, shared_nums * 0.95)
+    if unmatched_nums:
+        bonus -= min(1.6, unmatched_nums * 0.35)
+
     shared_tags = len(s_feat["tags"] & t_feat["tags"])
     if shared_tags:
-        bonus += min(1.2, shared_tags * 0.5)
+        bonus += min(1.4, shared_tags * 0.55)
     if s_feat["quote"] == t_feat["quote"]:
         bonus += 0.18
     else:
@@ -378,7 +388,7 @@ def source_weight(md: str) -> float:
 
 
 def load_term_pairs(project: Path | None) -> list[tuple[str, str]]:
-    """读取项目 glossary/terms.csv 的 (source_lower, target) 对，用作跨语言对齐锚点。"""
+    """读取项目 glossary/terms.csv 的 (source_lower, target) 对（含西文人名姓氏拆分），用作跨语言对齐锚点。"""
     if project is None:
         return []
     terms_path = project / "glossary" / "terms.csv"
@@ -386,13 +396,25 @@ def load_term_pairs(project: Path | None) -> list[tuple[str, str]]:
         return []
     import csv
     pairs: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add_pair(s: str, t: str) -> None:
+        if len(s) >= 3 and len(t) >= 2 and (s, t) not in seen:
+            seen.add((s, t))
+            pairs.append((s, t))
+
     try:
         with terms_path.open(encoding="utf-8-sig", newline="") as fh:
             for row in csv.DictReader(fh):
                 src = re.sub(r"\s*\([^)]*\)", "", (row.get("source") or "")).strip().lower()
                 tgt = (row.get("target") or "").strip()
-                if len(src) >= 3 and len(tgt) >= 2:
-                    pairs.append((src, tgt))
+                add_pair(src, tgt)
+                # 西文全名（如 Herbert Marcuse -> 赫伯特·马尔库塞）补充姓氏对（marcuse -> 马尔库塞）
+                if " " in src and "·" in tgt:
+                    s_last = src.split()[-1].strip(".,;:'\"’")
+                    t_last = tgt.split("·")[-1].strip()
+                    if len(s_last) >= 4 and len(t_last) >= 2:
+                        add_pair(s_last, t_last)
     except OSError:
         return []
     return pairs
@@ -465,8 +487,11 @@ def align_source_to_target(
         sf = merge_feats(s_feats, s_lo, s_hi)
         tf = merge_feats(t_feats, t_lo, t_hi)
         bonus = content_anchor_bonus(sf, tf)
-        # 锚点奖励只抵消长度误差，并保留微小正下界，防止 DP 为刷负分而盲目合段
-        anchor_adj = max(-0.65, min(0.4, -bonus * 0.32))
+        # 锚点奖励抵消长度误差，错位惩罚推动边界对齐（many_to_one 模式下赋予更高锚点权重）
+        if many_to_one:
+            anchor_adj = max(-1.25, min(1.8, -bonus * 0.48))
+        else:
+            anchor_adj = max(-0.75, min(0.85, -bonus * 0.34))
         drift = abs(s_pref[s_hi] - t_pref[t_hi]) / max(120.0, total_t) * 0.45
         return max(0.02, len_cost + penalty + drift + anchor_adj)
 

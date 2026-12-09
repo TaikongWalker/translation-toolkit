@@ -88,14 +88,28 @@ def _clean_source_plain(text: str) -> str:
     return s.strip()
 
 
-def collect_bilingual_book(project: Path, unit: str | None = None) -> dict[str, Any]:
+def _resolve_translation_model(project: Path, meta: dict[str, Any], model_override: str = "") -> str:
+    """按优先级确定本书/本次导出的翻译模型型号：显式指定 > project.json > 本地 llm_config.json。"""
+    if (model_override or "").strip():
+        return model_override.strip()
+    meta_model = str(meta.get("translation_model") or meta.get("model") or "").strip()
+    if meta_model:
+        return meta_model
+    workspace_root = project.parent.parent if project.parent.name == "projects" else project
+    llm_cfg = load_json(workspace_root / "dashboard" / "llm_config.json", {})
+    cfg_model = str(llm_cfg.get("model") or "").strip()
+    return cfg_model
+
+
+def collect_bilingual_book(project: Path, unit: str | None = None, model_override: str = "") -> dict[str, Any]:
     """收集整书或单章的结构化双语对齐数据，供各格式渲染器共享。"""
     meta = load_json(project / "project.json", {})
     slug = str(meta.get("slug") or project.name)
     title = str(meta.get("title") or slug)
-    orig_title = str(meta.get("original_title") or "")
+    orig_title = str(meta.get("title_original") or meta.get("original_title") or "")
     author = str(meta.get("author") or "")
     translator = str(meta.get("translator") or "")
+    translation_model = _resolve_translation_model(project, meta, model_override=model_override)
 
     chapters_dir = project / "chapters"
     if not chapters_dir.exists():
@@ -157,6 +171,7 @@ def collect_bilingual_book(project: Path, unit: str | None = None) -> dict[str, 
         "original_title": orig_title,
         "author": author,
         "translator": translator,
+        "translation_model": translation_model,
         "generated_at": datetime.date.today().isoformat(),
         "unit": unit or "",
         "chapter_count": len(chapters),
@@ -184,6 +199,8 @@ def render_bilingual_markdown(book: dict[str, Any]) -> str:
         meta_bits.append(f"作者：{book['author']}")
     if book["translator"]:
         meta_bits.append(f"译者：{book['translator']}")
+    if book.get("translation_model"):
+        meta_bits.append(f"翻译模型：{book['translation_model']}")
     meta_bits.append(f"导出日期：{book['generated_at']}")
     lines.append(" · ".join(meta_bits))
     lines.extend(["", "---", ""])
@@ -249,8 +266,19 @@ def render_bilingual_html(book: dict[str, Any], default_layout: str = "side") ->
             f'</article>'
         )
 
-    subtitle_parts = [p for p in (book["original_title"], book["author"], f"译：{book['translator']}" if book["translator"] else "") if p]
+    subtitle_parts = [
+        p for p in (
+            book["original_title"],
+            book["author"],
+            f"译：{book['translator']}" if book["translator"] else "",
+            f"模型：{book['translation_model']}" if book.get("translation_model") else "",
+        ) if p
+    ]
     subtitle = " · ".join(subtitle_parts)
+    model_badge = (
+        f'<span style="padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:11px;color:var(--accent);background:#faf5ec">模型：{html_mod.escape(book["translation_model"])}</span>'
+        if book.get("translation_model") else ""
+    )
 
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -392,6 +420,7 @@ body.hide-notes .note-ref {{ display: none; }}
 <body class="{layout_cls}">
 <div class="toolbar">
   <strong>{html_mod.escape(book['title'])} · 中英双语对照版</strong>
+  {model_badge}
   <button type="button" id="toggle-layout">切换：上下逐段</button>
   <button type="button" id="toggle-notes">隐藏注释</button>
   <button type="button" id="font-dec">A-</button>
@@ -485,7 +514,14 @@ h1, h2, h3 { font-weight: 600; line-height: 1.35; }
             '</html>\n'
         )
 
-    subtitle_parts = [p for p in (book["original_title"], book["author"], f"译：{book['translator']}" if book["translator"] else "") if p]
+    subtitle_parts = [
+        p for p in (
+            book["original_title"],
+            book["author"],
+            f"译：{book['translator']}" if book["translator"] else "",
+            f"翻译模型：{book['translation_model']}" if book.get("translation_model") else "",
+        ) if p
+    ]
     cover_body = (
         '<div class="cover">'
         f'<h1>{html_mod.escape(book["title"])}</h1>'
@@ -558,7 +594,8 @@ h1, h2, h3 { font-weight: 600; line-height: 1.35; }
         f'    <dc:title>{html_mod.escape(book["title"])}（中英双语对照版）</dc:title>\n'
         '    <dc:language>zh-CN</dc:language>\n'
         f'    <dc:creator>{html_mod.escape(book["author"] or "Unknown")}</dc:creator>\n'
-        f'    <meta property="dcterms:modified">{modified}</meta>\n'
+        + (f'    <dc:contributor>{html_mod.escape("翻译模型：" + book["translation_model"])}</dc:contributor>\n' if book.get("translation_model") else "")
+        + f'    <meta property="dcterms:modified">{modified}</meta>\n'
         '  </metadata>\n'
         f'  <manifest>\n    {chr(10).join("    " + x for x in manifest_items)}\n  </manifest>\n'
         f'  <spine toc="ncx">\n    {chr(10).join("    " + x for x in spine_items)}\n  </spine>\n'
@@ -611,6 +648,7 @@ def render_bilingual_latex(book: dict[str, Any], layout: str = "side") -> str:
     orig_tex = _escape_latex(book["original_title"])
     author_tex = _escape_latex(book["author"])
     trans_tex = _escape_latex(book["translator"])
+    model_tex = _escape_latex(book.get("translation_model") or "")
 
     lines: list[str] = [
         r"\documentclass[10pt,a4paper,oneside]{ctexbook}",
@@ -647,6 +685,7 @@ def render_bilingual_latex(book: dict[str, Any], layout: str = "side") -> str:
         r"\vspace{1.5cm}",
         f"{{\\normalsize {author_tex}\\par}}" if author_tex else "",
         f"{{\\normalsize 译者：{trans_tex}\\par}}" if trans_tex else "",
+        f"{{\\normalsize\\color{{accentbrown}} 翻译模型：{model_tex}\\par}}" if model_tex else "",
         r"\vfill",
         f"{{\\small\\color{{inkmuted}} {book['chapter_count']} 章 · {book['paragraph_count']} 段 · {book['generated_at']}\\par}}",
         r"\end{titlepage}",
@@ -729,6 +768,7 @@ def export_bilingual(
     fmt: str = "html",
     unit: str | None = None,
     layout: str = "side",
+    model: str = "",
 ) -> dict[str, Any]:
     """统一入口：将项目整书或单章导出为双语对照 HTML / EPUB / MD / PDF / all。"""
     fmt = (fmt or "html").strip().lower()
@@ -740,7 +780,7 @@ def export_bilingual(
         raise ValueError(f"不支持的双语导出格式：{fmt}（可选 html / epub / md / pdf / all）")
 
     layout = "interleaved" if (layout or "").strip().lower() == "interleaved" else "side"
-    book = collect_bilingual_book(project, unit=unit or None)
+    book = collect_bilingual_book(project, unit=unit or None, model_override=model)
 
     workspace_root = project.parent.parent if project.parent.name == "projects" else project
     out_dir = workspace_root / "deliverables" / book["slug"]
@@ -778,6 +818,7 @@ def export_bilingual(
         "project": book["slug"],
         "unit": unit or "",
         "layout": layout,
+        "translation_model": book.get("translation_model", ""),
         "chapters": book["chapter_count"],
         "paragraphs": book["paragraph_count"],
         "notes": book["note_count"],
@@ -794,6 +835,7 @@ def main() -> int:
     parser.add_argument("--format", default="html", choices=[*BILINGUAL_FORMATS, "all"], help="导出格式")
     parser.add_argument("--unit", default="", help="仅导出单个章节（留空为整书）")
     parser.add_argument("--layout", default="side", choices=["side", "interleaved"], help="版式：side（左右双栏）/ interleaved（上下逐段）")
+    parser.add_argument("--model", default="", help="标注翻译所用模型型号（留空自动读取 project.json 或 llm_config.json）")
     parser.add_argument("--json", action="store_true", help="输出 JSON")
     args = parser.parse_args()
 
@@ -802,6 +844,7 @@ def main() -> int:
         fmt=args.format,
         unit=args.unit or None,
         layout=args.layout,
+        model=args.model,
     )
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))

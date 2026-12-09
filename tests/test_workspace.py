@@ -685,8 +685,9 @@ class DashboardSecurityAndEditTests(unittest.TestCase):
             )
 
             for fmt in ("html", "md", "epub"):
-                res = bilingual_export.export_bilingual(proj, fmt=fmt, layout="side")
+                res = bilingual_export.export_bilingual(proj, fmt=fmt, layout="side", model="Gemini 4 Hydrogen")
                 self.assertTrue(res["ok"], res)
+                self.assertEqual(res["translation_model"], "Gemini 4 Hydrogen")
                 out_path = Path(res["results"][0]["output"])
                 self.assertTrue(out_path.exists())
                 if fmt == "html":
@@ -694,11 +695,13 @@ class DashboardSecurityAndEditTests(unittest.TestCase):
                     self.assertIn("Hello world.", content)
                     self.assertIn("你好世界", content)
                     self.assertIn("第一条译注", content)
+                    self.assertIn("Gemini 4 Hydrogen", content)
                     self.assertNotIn("\\begin{quote}", content)
                 elif fmt == "md":
                     content = out_path.read_text(encoding="utf-8")
                     self.assertIn("> Hello world.", content)
                     self.assertIn("**译注1**", content)
+                    self.assertIn("翻译模型：Gemini 4 Hydrogen", content)
                 elif fmt == "epub":
                     with zipfile.ZipFile(out_path, "r") as zf:
                         names = zf.namelist()
@@ -707,15 +710,17 @@ class DashboardSecurityAndEditTests(unittest.TestCase):
                         self.assertIn("OEBPS/content.opf", names)
                         self.assertIn("OEBPS/nav.xhtml", names)
                         self.assertIn("OEBPS/ch001.xhtml", names)
+                        self.assertIn("Gemini 4 Hydrogen", zf.read("OEBPS/title.xhtml").decode("utf-8"))
                         # 验证所有 XML/XHTML 良构
                         for xml_name in ("META-INF/container.xml", "OEBPS/content.opf", "OEBPS/nav.xhtml", "OEBPS/ch001.xhtml"):
                             ET.fromstring(zf.read(xml_name))
 
-            book = bilingual_export.collect_bilingual_book(proj)
+            book = bilingual_export.collect_bilingual_book(proj, model_override="Gemini 4 Hydrogen")
             tex_src = bilingual_export.render_bilingual_latex(book, layout="side")
             self.assertIn("\\begin{longtable}", tex_src)
             self.assertIn("Hello world.", tex_src)
             self.assertIn("你好世界", tex_src)
+            self.assertIn("翻译模型：Gemini 4 Hydrogen", tex_src)
 
 
 class ExportAndCliIsolationTests(unittest.TestCase):

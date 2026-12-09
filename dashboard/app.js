@@ -745,6 +745,10 @@
               <option value="interleaved">上下逐段对照</option>
             </select>
           </label>
+          <label class="meta-text" style="display:inline-flex;align-items:center;gap:6px">
+            标注模型
+            <input id="bilingual-model" type="text" placeholder="如：Gemini 4 Hydrogen" style="width:165px;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface)">
+          </label>
           <button class="btn primary" type="button" data-bilingual-export="html">双语 HTML（可打印）</button>
           <button class="btn" type="button" data-bilingual-export="epub">双语 EPUB</button>
           <button class="btn" type="button" data-bilingual-export="md">双语 Markdown</button>
@@ -1022,6 +1026,7 @@
       button.addEventListener("click", async () => {
         const format = button.dataset.bilingualExport;
         const layout = $("#bilingual-layout")?.value || "side";
+        const model = $("#bilingual-model")?.value.trim() || "";
         $$("[data-bilingual-export]").forEach((item) => { item.disabled = true; });
         if (biResult) {
           biResult.textContent = format === "pdf" || format === "all"
@@ -1032,7 +1037,7 @@
           const response = await fetch("/api/export-bilingual", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ project: slug, format, layout }),
+            body: JSON.stringify({ project: slug, format, layout, model }),
           });
           const body = await response.json();
           if (!body.results) throw new Error(body.error || `${response.status}`);

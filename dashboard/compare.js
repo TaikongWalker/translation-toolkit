@@ -2259,7 +2259,13 @@
           const resp = await fetch("/api/export-bilingual", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ project: slug, unit, format: fmt, layout: "side" }),
+            body: JSON.stringify({
+              project: slug,
+              unit,
+              format: fmt,
+              layout: "side",
+              model: cmpState.llmConfig?.model || "",
+            }),
           });
           const body = await resp.json();
           const row = body.results?.[0];

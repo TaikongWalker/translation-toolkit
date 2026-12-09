@@ -1677,9 +1677,10 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     resolve_unit(unit, project, need_source=False)
                 fmt = str(body.get("format") or "html").strip().lower()
                 layout = str(body.get("layout") or "side").strip().lower()
+                model = str(body.get("model") or "").strip()
                 with self.write_lock:
                     result = bilingual_mod.export_bilingual(
-                        project, fmt=fmt, unit=unit or None, layout=layout
+                        project, fmt=fmt, unit=unit or None, layout=layout, model=model
                     )
                 if any(r.get("format") == "html" and r.get("ok") for r in result.get("results", [])):
                     q = f"project={project.name}" + (f"&unit={unit}" if unit else "")
