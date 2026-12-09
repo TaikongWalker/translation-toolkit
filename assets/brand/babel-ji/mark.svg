@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="巴别记 Babel Notes">
+  <defs>
+    <linearGradient id="bgInk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E1B18"/>
+      <stop offset="100%" stop-color="#12100E"/>
+    </linearGradient>
+    <linearGradient id="vermilion" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#B83B24"/>
+      <stop offset="100%" stop-color="#DC563C"/>
+    </linearGradient>
+  </defs>
+  <!-- 圆角墨石底座与暗金内线 -->
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bgInk)"/>
+  <rect x="17" y="17" width="222" height="222" rx="46" fill="none" stroke="#D8CCB8" stroke-opacity="0.18" stroke-width="1.5"/>
+
+  <!-- 左翼（原文）：三层斜升书页阶梯（青金石 -> 暖砂 -> 骨白） -->
+  <polygon points="44,186 120,204 120,178 44,160" fill="#2A628F"/>
+  <polygon points="58,144 120,160 120,134 58,118" fill="#C9BCA6"/>
+  <polygon points="74,102 120,116 120,90 74,76" fill="#F3EDE2"/>
+
+  <!-- 右翼（译文）：底层双页呼应 + 顶层朱砂飞页破格扬起 -->
+  <polygon points="136,204 212,186 212,160 136,178" fill="#F3EDE2"/>
+  <polygon points="136,160 198,144 198,118 136,134" fill="#DDD2C0"/>
+  <polygon points="136,112 214,82 214,52 136,82" fill="url(#vermilion)"/>
+
+  <!-- 塔尖菱形书签冠点（钢笔尖顶） -->
+  <polygon points="128,42 137,58 128,74 119,58" fill="#F3EDE2"/>
+</svg>

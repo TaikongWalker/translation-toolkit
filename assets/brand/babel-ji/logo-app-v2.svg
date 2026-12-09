@@ -1,37 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="巴别记 Babel Notes 应用图标">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="巴别记 Babel Notes">
   <defs>
-    <radialGradient id="inkBg" cx="35%" cy="28%" r="78%">
-      <stop offset="0%" stop-color="#26231F"/>
-      <stop offset="100%" stop-color="#151311"/>
-    </radialGradient>
-    <linearGradient id="spineGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4A89BD"/>
-      <stop offset="100%" stop-color="#275D8C"/>
+    <linearGradient id="bgInk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E1B18"/>
+      <stop offset="100%" stop-color="#12100E"/>
     </linearGradient>
-    <linearGradient id="sealGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#CF5238"/>
-      <stop offset="100%" stop-color="#A83A24"/>
+    <linearGradient id="vermilion" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#B83B24"/>
+      <stop offset="100%" stop-color="#DC563C"/>
     </linearGradient>
   </defs>
-  <!-- 深墨圆角底与极细暖金内框 -->
-  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#inkBg)"/>
-  <rect x="16" y="16" width="224" height="224" rx="45" fill="none" stroke="#D6C9B6" stroke-opacity="0.16" stroke-width="1.5"/>
+  <!-- 圆角墨石底座与暗金内线 -->
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bgInk)"/>
+  <rect x="17" y="17" width="222" height="222" rx="46" fill="none" stroke="#D8CCB8" stroke-opacity="0.18" stroke-width="1.5"/>
 
-  <!-- 中轴青金书脊 -->
-  <rect x="123" y="46" width="10" height="164" rx="5" fill="url(#spineGrad)"/>
+  <!-- 左翼（原文）：三层斜升书页阶梯（青金石 -> 暖砂 -> 骨白） -->
+  <polygon points="44,186 120,204 120,178 44,160" fill="#2A628F"/>
+  <polygon points="58,144 120,160 120,134 58,118" fill="#C9BCA6"/>
+  <polygon points="74,102 120,116 120,90 74,76" fill="#F3EDE2"/>
 
-  <!-- 左翼：原文巴别阶梯（由下至上收束） -->
-  <rect x="46" y="166" width="66" height="22" rx="5" fill="#F2EDE3"/>
-  <rect x="58" y="132" width="54" height="22" rx="5" fill="#E4DCCE"/>
-  <rect x="70" y="98"  width="42" height="22" rx="5" fill="#D2C6B4"/>
-  <rect x="82" y="64"  width="30" height="22" rx="5" fill="#B6A894"/>
+  <!-- 右翼（译文）：底层双页呼应 + 顶层朱砂飞页破格扬起 -->
+  <polygon points="136,204 212,186 212,160 136,178" fill="#F3EDE2"/>
+  <polygon points="136,160 198,144 198,118 136,134" fill="#DDD2C0"/>
+  <polygon points="136,112 214,82 214,52 136,82" fill="url(#vermilion)"/>
 
-  <!-- 右翼：译文对开阶梯 -->
-  <rect x="144" y="166" width="66" height="22" rx="5" fill="#F2EDE3"/>
-  <rect x="144" y="132" width="54" height="22" rx="5" fill="#E4DCCE"/>
-  <rect x="144" y="98"  width="42" height="22" rx="5" fill="#D2C6B4"/>
-
-  <!-- 顶层右跃朱砂译印：象征跨语际的渡越与译者落款 -->
-  <rect x="152" y="60" width="34" height="30" rx="6" fill="url(#sealGrad)"/>
-  <path d="M163 71 H175 M169 67 V83 M162 79 H176" stroke="#FFF8F0" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- 塔尖菱形书签冠点（钢笔尖顶） -->
+  <polygon points="128,42 137,58 128,74 119,58" fill="#F3EDE2"/>
 </svg>

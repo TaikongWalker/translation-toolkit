@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>巴别记 · 翻译工作台</title>
   <link rel="icon" type="image/svg+xml" href="logo-mark.svg">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("babel.theme") || "light";
+        if (t !== "light" && t !== "sepia" && t !== "dark") t = "light";
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="theme-v2.css">
 </head>
@@ -14,12 +23,18 @@
       <img class="brand-mark" src="logo-mark.svg" alt="巴别记" width="28" height="28">
       <span class="brand-text">
         <span class="brand-title">巴别记</span>
+        <span class="brand-divider" aria-hidden="true"></span>
         <span class="brand-sub">Babel Notes</span>
       </span>
     </a>
     <div class="topmeta">
       <span id="workspace-label" class="meta-text"></span>
       <span id="generated-at" class="meta-text"></span>
+      <div class="theme-switch" id="theme-switcher" role="group" aria-label="纸张主题">
+        <button type="button" data-set-theme="light" title="宣纸（浅色）">宣纸</button>
+        <button type="button" data-set-theme="sepia" title="羊皮（护眼暖黄）">羊皮</button>
+        <button type="button" data-set-theme="dark" title="夜读（深墨）">夜读</button>
+      </div>
       <button id="refresh" class="btn" type="button">刷新</button>
     </div>
   </header>

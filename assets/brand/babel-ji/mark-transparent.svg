@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="巴别记 Babel Notes">
+  <!-- 左翼（原文）：青金与墨阶梯 -->
+  <polygon points="24,194 118,216 118,184 24,162" fill="#275D8C"/>
+  <polygon points="42,144 118,164 118,132 42,112" fill="#4A453E"/>
+  <polygon points="62,94 118,112 118,80 62,62" fill="#1F1C18"/>
+
+  <!-- 右翼（译文）：墨色呼应 + 顶层朱砂飞页 -->
+  <polygon points="138,216 232,194 232,162 138,184" fill="#1F1C18"/>
+  <polygon points="138,164 214,144 214,112 138,132" fill="#6E665B"/>
+  <polygon points="138,108 234,72 234,36 138,72" fill="#C24129"/>
+
+  <!-- 塔尖书签冠点 -->
+  <polygon points="128,24 139,44 128,64 117,44" fill="#C24129"/>
+</svg>

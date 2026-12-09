@@ -12,6 +12,8 @@
     search: "",
     stage: "all",
     sort: "remaining",
+    viewMode: "cards",
+    theme: "light",
     savedPrices: null,
     savedReview: null,
     pricing: null,
@@ -244,22 +246,23 @@
     $("#app").innerHTML = `
       <div class="page-head">
         <div>
-          <h1>项目总览</h1>
-          <p>按正文原文词数加权；成本仅为剩余首译估算。</p>
+          <span class="page-kicker">SCRIPTORIUM · TRANSLATION FOLIOS</span>
+          <h1>书目总览</h1>
+          <p>独立出版级译稿书房 · 按正文原文词数加权统计，随时切入双栏对照、术语表与批量质检。</p>
         </div>
         <div class="page-actions">
-          <span class="meta-text">${escapeHTML(state.data.workspace?.label || "")} · ${state.data.projects.length} 个项目</span>
-          <button class="btn primary" type="button" id="new-project">新建项目</button>
+          <span class="meta-text">${escapeHTML(state.data.workspace?.label || "")} · ${state.data.projects.length} 部书目</span>
+          <button class="btn primary" type="button" id="new-project">+ 新建项目</button>
         </div>
       </div>
 
       <section class="summary" aria-label="汇总">
-        <div class="summary-item"><div class="summary-label">项目数</div><div class="summary-value">${fmtInt(totals.projects)}</div></div>
-        <div class="summary-item"><div class="summary-label">原文词数</div><div class="summary-value">${fmtInt(totals.total_words)}</div></div>
-        <div class="summary-item"><div class="summary-label">已译词数</div><div class="summary-value">${fmtInt(totals.translated_words)}</div></div>
-        <div class="summary-item"><div class="summary-label">首译进度</div><div class="summary-value">${fmtPct(totals.progress)}</div></div>
-        <div class="summary-item"><div class="summary-label">译文汉字</div><div class="summary-value">${fmtInt(totals.translated_cjk)}</div></div>
-        <div class="summary-item"><div class="summary-label">PDF 页数</div><div class="summary-value">${fmtInt(totals.pdf_pages)}</div></div>
+        <div class="summary-item"><div class="summary-label">项目数 <span class="colophon-tag">PROJECTS</span></div><div class="summary-value">${fmtInt(totals.projects)}</div></div>
+        <div class="summary-item"><div class="summary-label">原文词数 <span class="colophon-tag">SOURCE WORDS</span></div><div class="summary-value">${fmtInt(totals.total_words)}</div></div>
+        <div class="summary-item"><div class="summary-label">已译词数 <span class="colophon-tag">TRANSLATED</span></div><div class="summary-value">${fmtInt(totals.translated_words)}</div></div>
+        <div class="summary-item"><div class="summary-label">首译进度 <span class="colophon-tag">COMPLETION</span></div><div class="summary-value">${fmtPct(totals.progress)}</div></div>
+        <div class="summary-item"><div class="summary-label">译文汉字 <span class="colophon-tag">CJK CHARS</span></div><div class="summary-value">${fmtInt(totals.translated_cjk)}</div></div>
+        <div class="summary-item"><div class="summary-label">PDF 页数 <span class="colophon-tag">FOLIO PAGES</span></div><div class="summary-value">${fmtInt(totals.pdf_pages)}</div></div>
       </section>
 
       <div class="toolbar">
@@ -276,9 +279,15 @@
         </select>
         <span class="spacer"></span>
         <span class="meta-text" id="row-count"></span>
+        <div class="view-switch" id="view-switcher" role="group" aria-label="视图模式">
+          <button type="button" data-view-mode="cards" class="${state.viewMode === "cards" ? "active" : ""}">书架</button>
+          <button type="button" data-view-mode="table" class="${state.viewMode === "table" ? "active" : ""}">详表</button>
+        </div>
       </div>
 
-      <div class="table-wrap">
+      <div id="project-cards" class="folio-grid${state.viewMode === "cards" ? "" : " hidden"}"></div>
+
+      <div id="project-table-wrap" class="table-wrap${state.viewMode === "table" ? "" : " hidden"}">
         <table>
           <thead>
             <tr>
@@ -303,6 +312,20 @@
     $("#search").value = state.search;
     $("#stage-filter").value = state.stage;
     $("#sort").value = state.sort;
+
+    $("#view-switcher").addEventListener("click", (event) => {
+      const btn = event.target.closest("button[data-view-mode]");
+      if (!btn) return;
+      state.viewMode = btn.dataset.viewMode === "table" ? "table" : "cards";
+      try {
+        localStorage.setItem("babel.viewMode", state.viewMode);
+      } catch {
+        // ignore storage errors
+      }
+      $$("#view-switcher button").forEach((b) => b.classList.toggle("active", b === btn));
+      $("#project-cards")?.classList.toggle("hidden", state.viewMode !== "cards");
+      $("#project-table-wrap")?.classList.toggle("hidden", state.viewMode !== "table");
+    });
 
     $("#search").addEventListener("input", (event) => {
       state.search = event.target.value;
@@ -360,12 +383,47 @@
   function updateProjectRows() {
     const projects = filteredProjects();
     const tbody = $("#project-rows");
+    const cardsHost = $("#project-cards");
     if (!tbody) return;
-    $("#row-count").textContent = `${projects.length} / ${state.data.projects.length}`;
+    $("#row-count").textContent = `${projects.length} / ${state.data.projects.length} 部`;
 
     if (projects.length === 0) {
       tbody.innerHTML = `<tr><td colspan="11"><div class="empty-state">没有匹配的项目</div></td></tr>`;
+      if (cardsHost) cardsHost.innerHTML = `<div class="empty-state folio-empty">没有匹配的项目</div>`;
       return;
+    }
+
+    if (cardsHost) {
+      cardsHost.innerHTML = projects.map((p) => {
+        const tone = statusClass(p.stage);
+        const encSlug = encodeURIComponent(p.slug);
+        return `
+        <article class="folio-card" data-stage-tone="${tone}">
+          <div class="folio-top">
+            <span class="badge ${tone}">${escapeHTML(p.stage || "—")}</span>
+            <span class="folio-colophon">v${escapeHTML(p.version || "0.1")} · ${escapeHTML(p.last_updated || "未记录")}</span>
+          </div>
+          <a class="folio-head-link" href="#/project/${encSlug}">
+            <h3 class="folio-title">${escapeHTML(p.title)}</h3>
+            <div class="folio-author">${escapeHTML(p.author || p.slug)}<span class="folio-slug"> / ${escapeHTML(p.slug)}</span></div>
+          </a>
+          <div class="folio-progress">
+            ${progressLine(p.progress)}
+          </div>
+          <div class="folio-stats">
+            <div><span>原文词数</span><strong>${fmtInt(p.total_words)}</strong></div>
+            <div><span>已译汉字</span><strong>${fmtInt(p.translated_cjk)}</strong></div>
+            <div><span>成书印张</span><strong>${p.pdf_pages ? `${fmtInt(p.pdf_pages)} 页` : "—"}</strong></div>
+          </div>
+          <div class="folio-foot">
+            <a class="folio-enter" href="#/project/${encSlug}">进入书目 →</a>
+            <div class="folio-quick">
+              <a class="btn btn-small" href="#/glossary/${encSlug}">术语表</a>
+              <a class="btn btn-small" href="#/qa/${encSlug}">质检</a>
+            </div>
+          </div>
+        </article>`;
+      }).join("");
     }
 
     tbody.innerHTML = projects.map((p) => `
@@ -1206,8 +1264,39 @@
     }
   }
 
+  function applyTheme(theme) {
+    const allowed = new Set(["light", "sepia", "dark"]);
+    const next = allowed.has(theme) ? theme : "light";
+    state.theme = next;
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("babel.theme", next);
+    } catch {
+      // ignore storage failures
+    }
+    $$("#theme-switcher button").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.setTheme === next);
+    });
+  }
+
+  function loadUiPrefs() {
+    try {
+      const savedTheme = localStorage.getItem("babel.theme") || "light";
+      const savedView = localStorage.getItem("babel.viewMode") || "cards";
+      state.viewMode = savedView === "table" ? "table" : "cards";
+      applyTheme(savedTheme);
+    } catch {
+      applyTheme("light");
+    }
+  }
+
   async function init() {
     loadPriceState();
+    loadUiPrefs();
+    $("#theme-switcher")?.addEventListener("click", (event) => {
+      const btn = event.target.closest("button[data-set-theme]");
+      if (btn) applyTheme(btn.dataset.setTheme);
+    });
     $("#refresh").addEventListener("click", refresh);
     $("#shutdown").addEventListener("click", shutdownServer);
     window.addEventListener("hashchange", render);
