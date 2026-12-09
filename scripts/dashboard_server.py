@@ -71,6 +71,11 @@ try:
 except ImportError:
     qa_mod = None
 
+try:
+    import bilingual_export as bilingual_mod  # type: ignore
+except ImportError:
+    bilingual_mod = None
+
 from _common import (  # noqa: E402
     BODY_STEM,
     CJK,
@@ -1044,6 +1049,32 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             except Exception as exc:
                 self.send_json(500, {"error": str(exc)})
             return
+        if path == "/api/bilingual-preview":
+            try:
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                unit = (query.get("unit") or [""])[0].strip()
+                project = resolve_project(self.workspace, slug)
+                meta = load_json(project / "project.json", {})
+                out_slug = str(meta.get("slug") or project.name)
+                fname = f"{unit}-bilingual.html" if unit else f"{out_slug}-bilingual.html"
+                html_path = self.workspace / "deliverables" / out_slug / fname
+                if not html_path.exists():
+                    raise FileNotFoundError(f"尚未导出双语 HTML：{fname}，请先点击导出按钮")
+                raw = html_path.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
         if path == "/api/qa-scan":
             try:
                 if qa_mod is None:
@@ -1481,6 +1512,32 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             except Exception as exc:
                 self.send_json(500, {"error": str(exc)})
             return
+        if path == "/api/bilingual-preview":
+            try:
+                query = parse_qs(parsed.query)
+                slug = (query.get("project") or [""])[0]
+                unit = (query.get("unit") or [""])[0].strip()
+                project = resolve_project(self.workspace, slug)
+                meta = load_json(project / "project.json", {})
+                out_slug = str(meta.get("slug") or project.name)
+                fname = f"{unit}-bilingual.html" if unit else f"{out_slug}-bilingual.html"
+                html_path = self.workspace / "deliverables" / out_slug / fname
+                if not html_path.exists():
+                    raise FileNotFoundError(f"尚未导出双语 HTML：{fname}，请先点击导出按钮")
+                raw = html_path.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
         if path == "/api/qa-scan":
             try:
                 if qa_mod is None:
@@ -1606,6 +1663,34 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 self.send_json(404, {"error": str(exc)})
             except ValueError as exc:
                 self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": str(exc)})
+            return
+        if path == "/api/export-bilingual":
+            try:
+                if bilingual_mod is None:
+                    raise RuntimeError("缺少 scripts/bilingual_export.py")
+                body = self.read_json_body()
+                project = resolve_project(self.workspace, body.get("project", ""))
+                unit = str(body.get("unit") or "").strip()
+                if unit:
+                    resolve_unit(unit, project, need_source=False)
+                fmt = str(body.get("format") or "html").strip().lower()
+                layout = str(body.get("layout") or "side").strip().lower()
+                with self.write_lock:
+                    result = bilingual_mod.export_bilingual(
+                        project, fmt=fmt, unit=unit or None, layout=layout
+                    )
+                if any(r.get("format") == "html" and r.get("ok") for r in result.get("results", [])):
+                    q = f"project={project.name}" + (f"&unit={unit}" if unit else "")
+                    result["preview_url"] = f"/api/bilingual-preview?{q}"
+                self.send_json(200 if result.get("ok") else 500, result)
+            except FileNotFoundError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except subprocess.TimeoutExpired:
+                self.send_json(504, {"error": "双语 PDF 编译超时（超过 5 分钟）"})
             except Exception as exc:
                 self.send_json(500, {"error": str(exc)})
             return

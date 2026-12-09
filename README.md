@@ -61,6 +61,8 @@ dist\<slug>.pdf
   - 支持术语增删改查、正文出现频次与**禁用变体残留扫描**；全局替换提供逐章红绿上下文预览与勾选，自动跳过 LaTeX 命令与 `%` 注释，防止重叠重复替换，写入前自动备份并可选将旧译名加入禁用变体。
 - **全书批量质检中心（`#/qa/<项目>`）**：
   - 扫描全书 `A2 / A4 / A5 / A6 / A10 / A13` 问题并精确落到 `(章节, 段落号)`，支持一键直达对照页对应段落，以及安全的 `A4 / A6` 机械标点自动修复。
+- **双语对照出版级导出（`scripts/bilingual_export.py`）**：
+  - 在「整体报告」页或对照页一键导出整书/单章的 **双语 HTML（可打印+左右/上下版式切换）**、**标准 EPUB 3.0 双语电子书**、**双语 Markdown** 与 **XeLaTeX 左右双栏印刷级 PDF**，输出统一写入 `deliverables/<slug>/`。
 - **一键编译与预览 PDF**：在对照页直接触发 XeLaTeX 编译并在新标签页预览最新校样。
 
 ## 模型价格（可选）
@@ -115,6 +117,7 @@ python scripts/fetch_pricing.py
 │  ├─ estimate.py            按词数与段落边界预估 agent 任务数与工时
 │  ├─ progress.py            按原文词数统计进度，预估首译与复核 token/成本
 │  ├─ export.py              通过 Pandoc 导出 md/html/epub/docx 到 deliverables/
+│  ├─ bilingual_export.py    双语对照出版级导出引擎（HTML / EPUB 3.0 / Markdown / XeLaTeX 双栏 PDF）
 │  ├─ fetch_pricing.py       从 models.dev 拉取模型价格到 dashboard/pricing.json
 │  ├─ dashboard_server.py    本地看板服务（进度、双栏对照编辑、导入与成书导出）
 │  └─ (build 产物)           见各项目 build/、dist/

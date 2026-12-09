@@ -733,6 +733,27 @@
         </div>
         <div id="book-export-result" class="note" role="status"></div>
         <div class="note">PDF 仍用 build.ps1 / build.py；这里只导出 Pandoc 可处理的格式。导出文件在项目上级的 <code>deliverables/&lt;slug&gt;/</code>。</div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>双语对照出版级导出</h2><span class="hint">复用智能对齐引擎 · deliverables/&lt;slug&gt;/*-bilingual.*</span></div>
+        <div class="export-actions">
+          <label class="meta-text" style="display:inline-flex;align-items:center;gap:6px">
+            版式
+            <select id="bilingual-layout" style="padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface)">
+              <option value="side">左右双栏（出版级）</option>
+              <option value="interleaved">上下逐段对照</option>
+            </select>
+          </label>
+          <button class="btn primary" type="button" data-bilingual-export="html">双语 HTML（可打印）</button>
+          <button class="btn" type="button" data-bilingual-export="epub">双语 EPUB</button>
+          <button class="btn" type="button" data-bilingual-export="md">双语 Markdown</button>
+          <button class="btn" type="button" data-bilingual-export="pdf">双语印刷 PDF</button>
+          <button class="btn" type="button" data-bilingual-export="all">全部导出</button>
+          <a class="btn hidden" id="bilingual-preview-link" href="#" target="_blank" rel="noopener">预览双语 HTML ↗</a>
+        </div>
+        <div id="bilingual-export-result" class="note" role="status"></div>
+        <div class="note">自动剔除裸 LaTeX 宏并将 <code>\\zhu{}</code> / <code>\\footnote{}</code> 整理为章末注释；HTML 版内置目录、版式切换与 <code>@media print</code> 印刷样式，EPUB 为标准 EPUB 3.0 电子书，PDF 由 XeLaTeX 双栏排印。</div>
       </section>`;
   }
 
@@ -991,6 +1012,44 @@
           if (result) result.textContent = `导出失败：${error.message}`;
         } finally {
           $$("[data-book-export]").forEach((item) => { item.disabled = false; });
+        }
+      });
+    });
+
+    const biResult = $("#bilingual-export-result");
+    const biPreview = $("#bilingual-preview-link");
+    $$("[data-bilingual-export]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const format = button.dataset.bilingualExport;
+        const layout = $("#bilingual-layout")?.value || "side";
+        $$("[data-bilingual-export]").forEach((item) => { item.disabled = true; });
+        if (biResult) {
+          biResult.textContent = format === "pdf" || format === "all"
+            ? "正在生成双语对照成书（含 XeLaTeX 编译，请稍候）…"
+            : `正在导出双语 ${format.toUpperCase()}…`;
+        }
+        try {
+          const response = await fetch("/api/export-bilingual", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ project: slug, format, layout }),
+          });
+          const body = await response.json();
+          if (!body.results) throw new Error(body.error || `${response.status}`);
+          const lines = body.results.map((row) =>
+            row.ok
+              ? `✓ 双语 ${row.format.toUpperCase()}：${row.output}（${fmtInt(row.bytes)} 字节）`
+              : `✗ 双语 ${row.format.toUpperCase()}：${row.error || "失败"}`
+          );
+          if (biResult) biResult.innerHTML = lines.map((line) => `<div>${escapeHTML(line)}</div>`).join("");
+          if (biPreview && body.preview_url) {
+            biPreview.href = body.preview_url;
+            biPreview.classList.remove("hidden");
+          }
+        } catch (error) {
+          if (biResult) biResult.textContent = `双语导出失败：${error.message}`;
+        } finally {
+          $$("[data-bilingual-export]").forEach((item) => { item.disabled = false; });
         }
       });
     });

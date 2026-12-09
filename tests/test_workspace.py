@@ -662,6 +662,61 @@ class DashboardSecurityAndEditTests(unittest.TestCase):
         stitched = align.stitch_source_to_sentences(broken_src)
         self.assertEqual(len(stitched), 3)
 
+    def test_bilingual_export_html_md_epub_and_latex(self) -> None:
+        import xml.etree.ElementTree as ET
+        import zipfile
+        import bilingual_export
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            proj = ws / "projects" / "demo"
+            (proj / "source").mkdir(parents=True)
+            (proj / "chapters").mkdir(parents=True)
+            (proj / "project.json").write_text(
+                '{"slug":"demo","title":"测试书","original_title":"Test Book","author":"Author","translator":"译者"}\n',
+                encoding="utf-8",
+            )
+            (proj / "source" / "ch01.md").write_text("# Chapter 1\n\nHello world.\n\nSecond paragraph.\n", encoding="utf-8")
+            (proj / "chapters" / "ch01.tex").write_text(
+                "\\chapter{第一章}\n\n"
+                "\\begin{quote}\n你好世界\\zhu{第一条译注}。\n\\end{quote}\n\n"
+                "第二段正文\\footnote{原注内容}。\n",
+                encoding="utf-8",
+            )
+
+            for fmt in ("html", "md", "epub"):
+                res = bilingual_export.export_bilingual(proj, fmt=fmt, layout="side")
+                self.assertTrue(res["ok"], res)
+                out_path = Path(res["results"][0]["output"])
+                self.assertTrue(out_path.exists())
+                if fmt == "html":
+                    content = out_path.read_text(encoding="utf-8")
+                    self.assertIn("Hello world.", content)
+                    self.assertIn("你好世界", content)
+                    self.assertIn("第一条译注", content)
+                    self.assertNotIn("\\begin{quote}", content)
+                elif fmt == "md":
+                    content = out_path.read_text(encoding="utf-8")
+                    self.assertIn("> Hello world.", content)
+                    self.assertIn("**译注1**", content)
+                elif fmt == "epub":
+                    with zipfile.ZipFile(out_path, "r") as zf:
+                        names = zf.namelist()
+                        self.assertEqual(names[0], "mimetype")
+                        self.assertIn("META-INF/container.xml", names)
+                        self.assertIn("OEBPS/content.opf", names)
+                        self.assertIn("OEBPS/nav.xhtml", names)
+                        self.assertIn("OEBPS/ch001.xhtml", names)
+                        # 验证所有 XML/XHTML 良构
+                        for xml_name in ("META-INF/container.xml", "OEBPS/content.opf", "OEBPS/nav.xhtml", "OEBPS/ch001.xhtml"):
+                            ET.fromstring(zf.read(xml_name))
+
+            book = bilingual_export.collect_bilingual_book(proj)
+            tex_src = bilingual_export.render_bilingual_latex(book, layout="side")
+            self.assertIn("\\begin{longtable}", tex_src)
+            self.assertIn("Hello world.", tex_src)
+            self.assertIn("你好世界", tex_src)
+
 
 class ExportAndCliIsolationTests(unittest.TestCase):
     def test_export_convert_fragment(self) -> None:

@@ -2204,6 +2204,15 @@
           <button class="btn primary" type="button" id="export-run">导出</button>
           <span class="note" id="export-result"></span>
         </div>
+        <div class="cmp-export-row" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">
+          <span class="meta-text">本章双语对照出版级导出：</span>
+          <button class="btn btn-small" type="button" data-unit-bilingual="html">双语 HTML</button>
+          <button class="btn btn-small" type="button" data-unit-bilingual="epub">双语 EPUB</button>
+          <button class="btn btn-small" type="button" data-unit-bilingual="md">双语 Markdown</button>
+          <button class="btn btn-small" type="button" data-unit-bilingual="pdf">双语 PDF</button>
+          <a class="btn btn-small hidden" id="unit-bi-preview" href="#" target="_blank" rel="noopener">预览双语 HTML ↗</a>
+          <span class="note" id="unit-bi-result"></span>
+        </div>
       </details>
 
       <div id="cmp-status" class="note cmp-status" role="status"></div>
@@ -2239,6 +2248,34 @@
       cmpState.exportPath = ev.target.value;
     });
     $("#export-run").addEventListener("click", exportComparison);
+    $$("[data-unit-bilingual]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const fmt = btn.dataset.unitBilingual;
+        const resEl = $("#unit-bi-result");
+        const prevEl = $("#unit-bi-preview");
+        $$("[data-unit-bilingual]").forEach((b) => { b.disabled = true; });
+        if (resEl) resEl.textContent = `正在导出本章双语 ${fmt.toUpperCase()}…`;
+        try {
+          const resp = await fetch("/api/export-bilingual", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ project: slug, unit, format: fmt, layout: "side" }),
+          });
+          const body = await resp.json();
+          const row = body.results?.[0];
+          if (!resp.ok || !row?.ok) throw new Error(row?.error || body.error || `${resp.status}`);
+          if (resEl) resEl.innerHTML = `已写入 <code>${escapeHTML(row.output)}</code>（${fmtInt(row.bytes)} 字节）`;
+          if (prevEl && body.preview_url) {
+            prevEl.href = body.preview_url;
+            prevEl.classList.remove("hidden");
+          }
+        } catch (err) {
+          if (resEl) resEl.textContent = `双语导出失败：${err.message}`;
+        } finally {
+          $$("[data-unit-bilingual]").forEach((b) => { b.disabled = false; });
+        }
+      });
+    });
 
     $$(".cmp-font button").forEach((button) => {
       button.addEventListener("click", () => {
