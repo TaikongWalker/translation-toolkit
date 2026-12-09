@@ -42,6 +42,8 @@ _terms_*.txt
 
 # 成品输出（便于查找，不纳入版本库）
 deliverables/
+dist-app/
+build-app/
 
 # 原始书档与外部下载（版权材料，不入库）
 inbox/

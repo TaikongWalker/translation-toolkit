@@ -28,9 +28,15 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-ROOT = Path(__file__).resolve().parent.parent
-SCRIPT_DIR = Path(__file__).resolve().parent
-DASHBOARD_DIR = ROOT / "dashboard"
+if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+    _BUNDLE_ROOT = Path(sys._MEIPASS)  # type: ignore[attr-defined]
+    ROOT = _BUNDLE_ROOT
+    SCRIPT_DIR = _BUNDLE_ROOT / "scripts"
+    DASHBOARD_DIR = _BUNDLE_ROOT / "dashboard"
+else:
+    ROOT = Path(__file__).resolve().parent.parent
+    SCRIPT_DIR = Path(__file__).resolve().parent
+    DASHBOARD_DIR = ROOT / "dashboard"
 SCHEMA_VERSION = 1
 
 if str(SCRIPT_DIR) not in sys.path:
