@@ -91,7 +91,7 @@ python -m unittest discover -s tests -v              # 运行结构、宏与看�
 - `projects/simple-macroeconomics-ai/` — Daron Acemoglu, *The Simple Macroeconomics of AI*（NBER WP 32487, 2024）。全文（正文 4 节、在线附录、33 条脚注、3 图、2 表）初译完成，28,267 字；术语 94 条；版本 0.2，PDF 80 页。已过自动检查与独立双语复核（A 类零），待单语润色。
 - `projects/ai-mass-unemployment-ubi/` — Frank Schmid, *Artificial Intelligence, Mass Unemployment, and the Optimal Financing of Universal Basic Income*（2026-11-08 版）。全文（10 节、附录 A—C、25 条脚注、2 图、4 表）初译完成，24,173 字；术语 157 条；版本 0.2，PDF 101 页。已过自动检查与独立双语复核（修订阈值符号及 2 项术语），待单语润色。
 - `projects/white-noise/` — Don DeLillo, *White Noise*（Viking, 1985）。PDF 转档抽取为 40 章、101,270 词；40/40 章已完成初译、审校、单语润色与终检（154,109 汉字），术语 158 条（136 final），译者署名“太空行者”；版本 1.0，PDF 331 页，`check.py` 0 错误 0 警告。
-- `projects/underworld/` — Don DeLillo, *Underworld*（Scribner, 1997）。MOBI 经 KindleUnpack 抽取，35 个文件、274,106 词；术语 370 条（368 final）；脚注 119 条（均为译者所加）；全书 34 个单元初译、审校、润色完成（约 413,000 字，序章至结论，含致谢与献词）；`ch03-01`、`ch03-03` 页序/残句已按原文复位；PDF 793 页，版本 1.0，`check.py` 零错误；已完成七轮全书行文顺化（清理英文语序、翻译腔与朗读卡点）；译者署名“太空行者”；待确认版权与出版信息。对照阅读与段落编辑用看板（`http://127.0.0.1:8787/`）。转换器见 `scripts/mobi_extract.py`。
+- `projects/underworld/` — Don DeLillo, *Underworld*（Scribner, 1997）。MOBI 经 KindleUnpack 抽取，35 个文件、274,106 词；术语 372 条（全部 final）；脚注 119 条（均为译者所加）；全书 34 个单元初译、审校、润色、七轮行文顺化与逐章深度精修完成（413,136 字，序章至结论，含致谢、献词与审校报告）；`ch03-01`、`ch03-03` 页序/残句已按原文复位；PDF 817 页，版本 1.0，`check.py` 零错误；译者署名“太空行者”；待确认版权与出版信息。对照阅读与段落编辑用看板（`http://127.0.0.1:8787/`）。转换器见 `scripts/mobi_extract.py`。
 - `plugins/dsh-babel-notes/` — 巴别记 DSH 翻译工作流插件，npm 包 `dsh-babel-notes@0.1.1`。**该仓库的提交信息统一保留两条 `Co-Authored-By`：Claude Code 与 DeepSeek；不改写已有提交历史，新提交按此追加。**
 
 ## 环境注意
